@@ -1,0 +1,15 @@
+name: 21st.dev MCP
+version: 0.0.1
+schema: v1
+mcpServers:
+  - name: 21st
+    command: cmd
+    args:
+      - '/c'
+      - 'npx'
+      - '-y'
+      - '@21st-dev/cli@latest'
+      - 'mcp'
+    env:
+      TWENTYFIRST_API_KEY: '21st_sk_505d4c8645447e3f094e67ba5b9877a1797ad4c46eada2d38f4d55b78baa5592'
+      TWENTYFIRST_CWD: 'C:\Users\ZakonTN\Downloads\knitly'
