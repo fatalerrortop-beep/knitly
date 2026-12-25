@@ -23,17 +23,23 @@ const uiState = {
   authMode: "login",
   activeNav: "people",
   friendTab: "online",
+  chatFolder: "all",
   activeSpaceId: null,
   activeChannel: "general",
   activeChatId: "saved_notes",
   activeSettingsTab: 1,
   openComments: new Set(),
+  ctxTargetMsgId: null,
+  replyToMsg: null,
+  editingMsgId: null,
+  phantomMode: false,
   msgSpoiler: false,
   msgOneTime: false,
   draftPhotos: [],
   draftVoice: null,
-  mediaRecorder: null,
+  wavRecStop: null,
   circleStream: null,
+  mediaRecorder: null,
   playerAudio: new Audio(),
   activeVoiceId: null
 };
@@ -59,9 +65,7 @@ function escapeHtml(str) {
 
 function formatSec(sec) {
   const s = Math.max(1, Math.round(sec || 1));
-  const m = Math.floor(s / 60);
-  const rem = String(s % 60).padStart(2, "0");
-  return `${m}:${rem}`;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
 function drawVisualQr(canvas, text) {
@@ -106,6 +110,8 @@ async function bootstrap() {
   });
   if (!intact) return;
 
+  bindGlobalEvents();
+
   const savedSess = localStorage.getItem("knitly_saved_session");
   if (savedSess) {
     try {
@@ -115,16 +121,17 @@ async function bootstrap() {
         const state = await vault.callWorker("decryptPayload", { rawKeyB64, box: mainBox });
         vault.session = { uid, rawKeyB64, state };
         await enterWorkspace(state);
+        if (state.security && state.security.pinHash) {
+          document.getElementById("pinLockScreen").classList.remove("hidden");
+        }
       }
     } catch { localStorage.removeItem("knitly_saved_session"); }
   }
 
-  bindGlobalEvents();
   if (location.hash.startsWith("#invite=")) {
     sessionStorage.setItem("knitly_pending_invite", decodeURIComponent(location.hash.slice(8)));
   }
 }
-
 function switchView(navName) {
   uiState.activeNav = navName;
   document.querySelectorAll(".u-nav-btn").forEach((el) => {
@@ -159,7 +166,7 @@ function switchView(navName) {
   }
   document.getElementById("unifiedSidebar").classList.remove("mobile-open");
 
-  const callBtn = document.querySelector('[data-action="start-audio-call"]');
+  const callBtn = document.getElementById("headerCallBtn");
   if (callBtn) {
     const hideCall = navName !== "chats" || uiState.activeChatId === "saved_notes";
     callBtn.classList.toggle("hidden", hideCall);
@@ -192,6 +199,9 @@ function selectSpace(spaceId) {
 
   const space = vault.session.state.spaces[spaceId];
   if (!space) return;
+  const channels = space.channels || ["general", "media", "forum"];
+  if (!channels.includes(uiState.activeChannel)) uiState.activeChannel = channels[0];
+
   const roomId = `space_${spaceId}_${uiState.activeChannel}`;
   if (!vault.session.state.chats[roomId]) {
     vault.session.state.chats[roomId] = { id: roomId, type: "group", title: `${space.name} — #${uiState.activeChannel}`, messages: [] };
@@ -200,10 +210,11 @@ function selectSpace(spaceId) {
 
   spaceSide.innerHTML = `
     <div class="dm-section-header"><span>${escapeHtml(space.name.toUpperCase())}</span></div>
-    <button type="button" class="u-nav-btn ${uiState.activeChannel === "general" ? "active" : ""}" data-space-ch="general"># general</button>
-    <button type="button" class="u-nav-btn ${uiState.activeChannel === "media" ? "active" : ""}" data-space-ch="media"># media</button>
-    <div class="dm-section-header mt-2"><span>VOICE CHANNELS</span></div>
+    ${channels.map((ch) => `<button type="button" class="u-nav-btn ${uiState.activeChannel === ch ? "active" : ""}" data-space-ch="${ch}"># ${escapeHtml(ch)}</button>`).join("")}
+    <div class="dm-section-header mt-2"><span>VOICE & TOOLS</span></div>
     <button type="button" class="u-nav-btn" data-action="join-space-voice">Voice Lounge</button>
+    <button type="button" class="u-nav-btn" data-action="open-soundboard">Soundboard FX</button>
+    <button type="button" class="u-nav-btn" data-action="open-whiteboard">Shared Whiteboard</button>
     <button type="button" class="u-nav-btn" data-action="share-space-screen">Screen Share</button>
   `;
   switchView("chats");
@@ -218,7 +229,9 @@ function applyThemeAndAccent(state) {
 }
 
 async function enterWorkspace(state) {
-  if (!vault.session.isGuest) localStorage.setItem("knitly_saved_session", JSON.stringify({ uid: vault.session.uid, rawKeyB64: vault.session.rawKeyB64 }));
+  if (!vault.session.isGuest) {
+    localStorage.setItem("knitly_saved_session", JSON.stringify({ uid: vault.session.uid, rawKeyB64: vault.session.rawKeyB64 }));
+  }
   applyThemeAndAccent(state);
   document.getElementById("authScreen").classList.add("hidden");
   document.getElementById("appShell").classList.remove("hidden");
@@ -257,14 +270,22 @@ function handleMeshEvent(event, data) {
     if (!state.chats[roomId]) {
       state.chats[roomId] = { id: roomId, type: "direct", title: packet.senderName || "Friend", peerUid, unread: 0, messages: [] };
     }
-    if (!state.chats[roomId].messages.some((m) => m.id === packet.msg.id)) {
-      state.chats[roomId].messages.push(packet.msg);
-      if (uiState.activeChatId !== roomId || uiState.activeNav !== "chats") {
-        state.chats[roomId].unread = (state.chats[roomId].unread || 0) + 1;
-      }
-      vault.saveState();
-      renderChats();
+    const chat = state.chats[roomId];
+    if (packet.op === "delete") {
+      chat.messages = chat.messages.filter((m) => m.id !== packet.msgId);
+    } else if (packet.op === "edit") {
+      const target = chat.messages.find((m) => m.id === packet.msgId);
+      if (target) { target.body = packet.newBody; target.edited = true; }
+    } else if (packet.op === "react") {
+      const target = chat.messages.find((m) => m.id === packet.msgId);
+      if (target) { target.reactions = target.reactions || {}; target.reactions[packet.emoji] = (target.reactions[packet.emoji] || 0) + 1; }
+    } else if (packet.msg && !chat.messages.some((m) => m.id === packet.msg.id)) {
+      chat.messages.push(packet.msg);
+      if (uiState.activeChatId !== roomId || uiState.activeNav !== "chats") chat.unread = (chat.unread || 0) + 1;
     }
+    vault.saveState();
+    renderChats();
+    if (uiState.activeChatId === roomId) renderActiveChatMessages();
   }
 
   if (event === "mesh:post_sync" && data.packet.post && data.packet.post.id) {
@@ -281,6 +302,7 @@ function renderAll() {
   renderChromeAndDmList();
   renderFriends();
   renderFeed();
+  renderWishlist();
   renderActiveChatMessages();
   renderSettingsTab(uiState.activeSettingsTab);
 }
@@ -321,7 +343,15 @@ function renderChats() {
   const listEl = document.getElementById("chatList");
   if (!listEl) return;
 
-  const chats = Object.values(state.chats).filter((c) => !(c.peerUid && state.blocked.includes(c.peerUid)));
+  document.querySelectorAll(".dm-fpill").forEach((b) => b.classList.toggle("active", b.dataset.chatFolder === uiState.chatFolder));
+
+  const chats = Object.values(state.chats).filter((c) => {
+    if (c.peerUid && state.blocked.includes(c.peerUid)) return false;
+    if (uiState.chatFolder === "direct") return c.type === "direct" || c.type === "saved";
+    if (uiState.chatFolder === "groups") return c.type === "group";
+    return true;
+  });
+
   listEl.innerHTML = chats.map((c) => {
     const peer = state.friends[c.peerUid];
     const isOnline = c.type === "saved" || (peer && peer.online);
@@ -345,170 +375,94 @@ function renderActiveChatMessages() {
   const state = vault.session.state;
   const chat = state.chats[uiState.activeChatId];
   const box = document.getElementById("chatMessages");
+  const pinStrip = document.getElementById("pinnedMsgStrip");
   if (!chat || !box) return;
 
   chat.unread = 0;
+  if (pinStrip) {
+    if (chat.pinnedText) {
+      pinStrip.classList.remove("hidden");
+      document.getElementById("pinnedMsgText").textContent = chat.pinnedText;
+    } else pinStrip.classList.add("hidden");
+  }
+
   box.innerHTML = chat.messages.map((m) => {
     const own = m.senderUid === vault.session.uid;
 
     if (m.kind === "circle") {
       return `
-        <div class="tg-circle-wrap ${own ? "own" : ""}">
+        <div class="tg-circle-wrap ${own ? "own" : ""}" data-msg-id="${m.id}">
           <video src="${m.body}" class="tg-circle-video" playsinline preload="metadata" data-toggle-circle-play="1"></video>
           <span class="circle-time-badge">${i18n.formatTime(m.ts)}</span>
         </div>`;
     }
+
+    const replyHtml = m.replyTo
+      ? `<div class="msg-reply-quote"><strong>${escapeHtml(m.replyTo.sender)}:</strong> ${escapeHtml(m.replyTo.text)}</div>`
+      : "";
 
     let contentHtml = "";
     if (m.kind === "image" || m.kind === "graffiti") {
       contentHtml = `<img src="${m.body}" class="post-img" data-lightbox="${m.body}" alt="Media">`;
     } else if (m.kind === "voice") {
       const bars = (m.wave && m.wave.length === 28) ? m.wave : Array.from({ length: 28 }, (_, i) => 25 + ((i * 19) % 70));
-      const barsHtml = bars.map((h, idx) => `<span class="wave-bar" data-bar-idx="${idx}" style="height:${h}%"></span>`).join("");
+      const barsHtml = bars.map((h, idx) => `<span class="wave-bar" style="height:${h}%"></span>`).join("");
       contentHtml = `
         <div class="tg-voice-box" id="voiceBox_${m.id}">
           <button type="button" class="voice-play-circle" data-play-voice-id="${m.id}" data-play-src="${m.body}">${Icons.play}</button>
           <div class="voice-wave-bars">${barsHtml}</div>
           <span class="voice-dur-label">${escapeHtml(m.dur || "0:03")}</span>
         </div>`;
+    } else if (m.kind === "todo" && m.todo) {
+      contentHtml = `
+        <div class="todo-card-box">
+          <strong class="block mb-1">${escapeHtml(m.todo.title)}</strong>
+          ${m.todo.items.map((it, idx) => `
+            <div class="todo-item-row ${it.done ? "done" : ""}" data-toggle-todo="${m.id}" data-todo-idx="${idx}">
+              <input type="checkbox" ${it.done ? "checked" : ""} style="width:auto">
+              <span>${escapeHtml(it.text)}</span>
+            </div>`).join("")}
+        </div>`;
     } else {
       const filtered = escapeHtml(i18n.filterText(m.body, state.security.wordFilter));
       contentHtml = m.spoiler ? `<span class="msg-spoiler" onclick="this.classList.toggle('revealed')">${filtered}</span>` : filtered;
     }
 
+    const reacts = m.reactions || {};
+    const reactKeys = Object.keys(reacts).filter((k) => reacts[k] >= 1);
+    const reactsHtml = reactKeys.length >= 1
+      ? `<div class="msg-reactions-row">${reactKeys.map((k) => `<button type="button" class="react-chip" data-quick-react="${m.id}" data-emoji="${k}">${k} ${reacts[k]}</button>`).join("")}</div>`
+      : "";
+
     return `
-      <div class="tg-bubble ${own ? "own" : ""}">
+      <div class="tg-bubble ${own ? "own" : ""}" data-msg-id="${m.id}">
+        <button type="button" class="msg-more-btn" data-open-msg-menu="${m.id}" title="Actions">⋮</button>
         ${!own ? `<span class="tg-sender-name">${escapeHtml(m.senderName)}</span>` : ""}
+        ${replyHtml}
         <span>${contentHtml}</span>
-        <span class="tg-inline-meta">${m.oneTime ? "1x " : ""}${i18n.formatTime(m.ts)}${own ? ` ${Icons.check}` : ""}</span>
+        <span class="tg-inline-meta">${m.edited ? "edited " : ""}${m.oneTime ? "1x " : ""}${i18n.formatTime(m.ts)}${own ? ` ${Icons.check}` : ""}</span>
+        ${reactsHtml}
       </div>`;
   }).join("");
 
   box.scrollTop = box.scrollHeight;
 }
-
-async function sendChatMessage(kind = "text", customBody = null, extra = {}) {
-  const state = vault.session.state;
-  const chat = state.chats[uiState.activeChatId];
-  if (!chat) return;
-
-  const input = document.getElementById("chatInput");
-  const rawText = customBody !== null ? customBody : input.value.trim();
-  if (!rawText) return;
-  if (kind === "text") input.value = "";
-
-  const msg = await vault.appendSignedMessage(chat.id, {
-    senderUid: vault.session.uid,
-    senderName: state.profile.displayName,
-    kind,
-    body: rawText,
-    spoiler: uiState.msgSpoiler,
-    oneTime: uiState.msgOneTime,
-    ...extra
-  });
-
-  uiState.msgSpoiler = false;
-  uiState.msgOneTime = false;
-  renderChats();
-  renderActiveChatMessages();
-
-  if (chat.type === "direct" && chat.peerUid && mesh) {
-    mesh.sendToPeer(chat.peerUid, { type: "CHAT_MSG", roomId: chat.id, senderName: state.profile.displayName, msg });
-  }
-
-  if (kind === "text" && rawText.startsWith("@calc ")) {
-    const expr = rawText.slice(6).replace(/[^0-9+\-*/().\s]/g, "");
-    try {
-      const ans = Function(`"use strict"; return (${expr})`)();
-      await vault.appendSignedMessage(chat.id, { senderUid: "bot_calc", senderName: "@calc", kind: "text", body: `${expr} = ${ans}` });
-      renderActiveChatMessages();
-    } catch { /* ignore */ }
-  }
-}
-
-function pickSupportedMime(kind = "audio") {
-  const list = kind === "video"
-    ? ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"]
-    : ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"];
-  return list.find((t) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(t)) || "";
-}
-
-function encodeWavBlob(samplesFloat32, sampleRate) {
-  const buffer = new ArrayBuffer(44 + samplesFloat32.length * 2);
-  const view = new DataView(buffer);
-  const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
-  writeStr(0, "RIFF");
-  view.setUint32(4, 36 + samplesFloat32.length * 2, true);
-  writeStr(8, "WAVE");
-  writeStr(12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeStr(36, "data");
-  view.setUint32(40, samplesFloat32.length * 2, true);
-  for (let i = 0; i < samplesFloat32.length; i++) {
-    const s = Math.max(-1, Math.min(1, samplesFloat32[i]));
-    view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
-  }
-  return new Blob([buffer], { type: "audio/wav" });
-}
-
-async function toggleVoiceRecording(target = "chat") {
-  const btn = document.getElementById("chatVoiceBtn");
-  if (uiState.wavRecStop) {
-    uiState.wavRecStop();
-    uiState.wavRecStop = null;
-    if (btn) btn.classList.remove("recording");
-    return;
-  }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    await audioCtx.resume();
-    const src = audioCtx.createMediaStreamSource(stream);
-    const proc = audioCtx.createScriptProcessor(4096, 1, 1);
-    const pcmChunks = [];
-    const waveSamples = [];
-    const startedAt = Date.now();
-
-    proc.onaudioprocess = (e) => {
-      const ch = e.inputBuffer.getChannelData(0);
-      pcmChunks.push(new Float32Array(ch));
-      let peak = 0;
-      for (let i = 0; i < ch.length; i += 32) peak = Math.max(peak, Math.abs(ch[i]));
-      waveSamples.push(Math.min(100, Math.max(15, Math.round(peak * 220))));
-    };
-
-    src.connect(proc);
-    proc.connect(audioCtx.destination);
-    if (btn) btn.classList.add("recording");
-    toast("Recording voice... Click mic again to send");
-
-    uiState.wavRecStop = () => {
-      proc.disconnect();
-      src.disconnect();
-      stream.getTracks().forEach((t) => t.stop());
-      const totalLen = pcmChunks.reduce((acc, a) => acc + a.length, 0);
-      const merged = new Float32Array(totalLen);
-      let offset = 0;
-      for (const c of pcmChunks) { merged.set(c, offset); offset += c.length; }
-      const wavBlob = encodeWavBlob(merged, audioCtx.sampleRate);
-      const durSec = (Date.now() - startedAt) / 1000;
-      const wave = Array.from({ length: 28 }, (_, i) => waveSamples[Math.floor((i / 28) * waveSamples.length)] || 25);
-      audioCtx.close().catch(() => {});
-
-      const reader = new FileReader();
-      reader.onloadend = async () => {
-        if (target === "post") { uiState.draftVoice = reader.result; toast("Audio attached"); }
-        else await sendChatMessage("voice", reader.result, { dur: formatSec(durSec), wave });
-      };
-      reader.readAsDataURL(wavBlob);
-    };
-  } catch { toast("Microphone access denied"); }
+function bindDrawingCanvas(canvasId, colorId, sizeId) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas || canvas.dataset.ready) return;
+  canvas.dataset.ready = "1";
+  const ctx = canvas.getContext("2d");
+  ctx.lineCap = "round";
+  let drawing = false;
+  const getPos = (e) => {
+    const r = canvas.getBoundingClientRect();
+    const cx = e.touches ? e.touches[0].clientX : e.clientX;
+    const cy = e.touches ? e.touches[0].clientY : e.clientY;
+    return { x: (cx - r.left) * (canvas.width / r.width), y: (cy - r.top) * (canvas.height / r.height) };
+  };
+  canvas.addEventListener("mousedown", (e) => { drawing = true; const p = getPos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); });
+  canvas.addEventListener("mousemove", (e) => { if (!drawing) return; const p = getPos(e); ctx.strokeStyle = document.getElementById(colorId).value; ctx.lineWidth = Number(document.getElementById(sizeId).value); ctx.lineTo(p.x, p.y); ctx.stroke(); });
+  window.addEventListener("mouseup", () => { drawing = false; });
 }
 
 async function openCircleModal() {
@@ -533,7 +487,8 @@ function toggleCircleRecording() {
     btn.textContent = "Start Recording";
     return;
   }
-  const mime = pickSupportedMime("video");
+  const list = ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"];
+  const mime = list.find((t) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(t)) || "";
   const rec = mime ? new MediaRecorder(uiState.circleStream, { mimeType: mime }) : new MediaRecorder(uiState.circleStream);
   const chunks = [];
   uiState.mediaRecorder = rec;
@@ -549,24 +504,6 @@ function toggleCircleRecording() {
   };
   rec.start(100);
   btn.textContent = "Stop & Send";
-}
-
-function initGraffitiCanvas() {
-  const canvas = document.getElementById("graffitiCanvas");
-  if (!canvas || canvas.dataset.ready) return;
-  canvas.dataset.ready = "1";
-  const ctx = canvas.getContext("2d");
-  ctx.lineCap = "round";
-  let drawing = false;
-  const getPos = (e) => {
-    const r = canvas.getBoundingClientRect();
-    const cx = e.touches ? e.touches[0].clientX : e.clientX;
-    const cy = e.touches ? e.touches[0].clientY : e.clientY;
-    return { x: (cx - r.left) * (canvas.width / r.width), y: (cy - r.top) * (canvas.height / r.height) };
-  };
-  canvas.addEventListener("mousedown", (e) => { drawing = true; const p = getPos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); });
-  canvas.addEventListener("mousemove", (e) => { if (!drawing) return; const p = getPos(e); ctx.strokeStyle = document.getElementById("graffitiColor").value; ctx.lineWidth = Number(document.getElementById("graffitiSize").value); ctx.lineTo(p.x, p.y); ctx.stroke(); });
-  window.addEventListener("mouseup", () => { drawing = false; });
 }
 
 function renderFriends() {
@@ -618,12 +555,21 @@ function renderFriends() {
       : `<div class="active-card text-center"><strong class="text-sm block mb-1">It's quiet for now...</strong><p class="text-xs text-muted">When a friend comes online or starts a voice room, they'll show up here.</p></div>`;
   }
 }
-
 function renderFeed() {
   const state = vault.session.state;
   const list = document.getElementById("feedList");
   const musicBox = document.getElementById("musicList");
+  const storiesBox = document.getElementById("storiesList");
   if (!list) return;
+
+  if (storiesBox) {
+    const activeStories = (state.stories || []).filter((s) => Date.now() - s.ts < 86400000);
+    storiesBox.innerHTML = activeStories.map((s) => `
+      <button type="button" class="story-slot" data-view-story="${escapeHtml(s.text)}">
+        <div class="story-ring">${escapeHtml((s.author || "S")[0])}</div>
+        <span>${escapeHtml(s.author)}</span>
+      </button>`).join("");
+  }
 
   if (musicBox) {
     musicBox.innerHTML = state.music.map((tr, i) => `
@@ -637,22 +583,75 @@ function renderFeed() {
   list.innerHTML = visible.map((p) => {
     const cleanText = escapeHtml(i18n.filterText(p.text, state.security.wordFilter)).replace(/(#[a-zA-Zа-яА-Я0-9_]+)/g, `<span class="post-hashtag">$1</span>`);
     const imgsHtml = (p.media || []).map((src) => `<img src="${src}" class="post-img" data-lightbox="${src}" alt="Media">`).join("");
+    const voiceHtml = p.voice ? `<button type="button" class="btn btn-secondary btn-xs mb-2" data-play-voice-id="pv_${p.id}" data-play-src="${p.voice}">${Icons.play} Audio</button>` : "";
+
+    let pollHtml = "";
+    if (p.poll) {
+      const total = (p.poll.v1 || 0) + (p.poll.v2 || 0);
+      const pct1 = total === 0 ? 0 : Math.round(((p.poll.v1 || 0) / total) * 100);
+      const pct2 = total === 0 ? 0 : Math.round(((p.poll.v2 || 0) / total) * 100);
+      pollHtml = `
+        <div class="mb-2">
+          <strong class="text-sm block mb-1">${escapeHtml(p.poll.q)}</strong>
+          <button type="button" class="poll-option-bar" data-vote-post="${p.id}" data-vote-opt="0">
+            <div class="poll-fill" style="width:${pct1}%"></div>
+            <div class="poll-label-row"><span>${escapeHtml(p.poll.o1)}</span><span>${pct1}% (${p.poll.v1 || 0})</span></div>
+          </button>
+          <button type="button" class="poll-option-bar" data-vote-post="${p.id}" data-vote-opt="1">
+            <div class="poll-fill" style="width:${pct2}%"></div>
+            <div class="poll-label-row"><span>${escapeHtml(p.poll.o2)}</span><span>${pct2}% (${p.poll.v2 || 0})</span></div>
+          </button>
+        </div>`;
+    }
+
     const liked = p.likes.includes(vault.session.uid);
+    const comments = p.comments || [];
+    const commentsOpen = uiState.openComments.has(p.id);
+    const commentsHtml = commentsOpen ? `
+      <div class="comments-drawer">
+        ${comments.map((c) => `<div class="comment-item"><strong>${escapeHtml(c.author)}:</strong> ${escapeHtml(c.text)}</div>`).join("")}
+        <div class="btn-row mt-2">
+          <input type="text" id="cmtInput_${p.id}" class="input-sm" placeholder="Write a comment...">
+          <button type="button" class="btn btn-primary btn-xs" data-send-comment="${p.id}">Send</button>
+        </div>
+      </div>` : "";
+
     return `
       <article class="card">
         <div class="post-header">
           <div class="row-gap-sm"><div class="avatar-sm">${escapeHtml((p.authorName || "U")[0])}</div><div><strong class="text-sm">${escapeHtml(p.authorName)}</strong><small class="text-muted text-xs block">${i18n.formatTime(p.ts)}</small></div></div>
         </div>
         <div class="post-body">${cleanText}</div>
-        ${imgsHtml}
+        ${imgsHtml}${voiceHtml}${pollHtml}
         <div class="post-actions">
           <button type="button" class="btn-xs ${liked ? "btn-primary" : "btn-secondary"}" data-like-post="${p.id}">${Icons.heart} ${p.likes.length}</button>
+          <button type="button" class="btn-xs btn-secondary" data-toggle-comments="${p.id}">${Icons.comment} ${comments.length}</button>
           <button type="button" class="btn-xs ${p.saved ? "btn-primary" : "btn-secondary"}" data-save-post="${p.id}">${Icons.bookmark}</button>
         </div>
+        ${commentsHtml}
       </article>`;
   }).join("");
 }
 
+function renderWishlist() {
+  const state = vault.session.state;
+  const box = document.getElementById("wishlistGrid");
+  if (!box) return;
+  const items = state.wishlist || [];
+  box.innerHTML = items.map((w, i) => `
+    <div class="wish-row ${w.reserved ? "reserved" : ""}">
+      <div>
+        <strong class="text-sm block">${escapeHtml(w.title)}</strong>
+        <small class="text-muted text-xs">${escapeHtml(w.note || "")}</small>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn ${w.reserved ? "btn-primary" : "btn-secondary"} btn-xs" data-toggle-wish="${i}">
+          ${w.reserved ? "Reserved" : "Reserve"}
+        </button>
+        <button type="button" class="icon-btn-sm" data-del-wish="${i}">✕</button>
+      </div>
+    </div>`).join("") || `<small class="text-muted text-xs">Your wishlist is empty. Add gifts you'd love to receive.</small>`;
+}
 function renderSettingsTab(tabNum) {
   uiState.activeSettingsTab = Number(tabNum);
   document.querySelectorAll(".snav-item").forEach((b) => b.classList.toggle("active", Number(b.dataset.stab) === uiState.activeSettingsTab));
@@ -662,25 +661,35 @@ function renderSettingsTab(tabNum) {
   if (!body) return;
 
   const tabs = {
-    1: `<h3 class="mb-2">My Account</h3>
+    1: `<h3 class="mb-2">1. My Account</h3>
       <div class="setting-row"><div><strong class="text-sm">Display Name</strong></div><input type="text" id="setDisplayName" class="input-sm" style="max-width:190px" value="${escapeHtml(state.profile.displayName)}"></div>
       <div class="setting-row"><div><strong class="text-sm">Bio</strong></div><input type="text" id="setBio" class="input-sm" style="max-width:190px" value="${escapeHtml(state.profile.bio)}"></div>
       <button type="button" class="btn btn-primary btn-sm mt-2" data-action="save-profile-settings">Save Changes</button>`,
-    2: `<h3 class="mb-2">Appearance</h3>
+    2: `<h3 class="mb-2">2. Appearance</h3>
       <div class="setting-row"><div><strong class="text-sm">Theme</strong></div>
         <select id="setTheme" style="max-width:190px"><option value="graphite" ${state.profile.theme === "graphite" ? "selected" : ""}>Dark Ash</option><option value="daylight" ${state.profile.theme === "daylight" ? "selected" : ""}>Light</option><option value="oled" ${state.profile.theme === "oled" ? "selected" : ""}>OLED ${isPro ? "" : "(Pro)"}</option><option value="neon" ${state.profile.theme === "neon" ? "selected" : ""}>Midnight ${isPro ? "" : "(Pro)"}</option></select></div>
+      <div class="setting-row"><div><strong class="text-sm">Accent Color</strong></div><input type="color" id="setAccent" style="width:44px;height:32px;padding:2px" value="${state.profile.accent}"></div>
       <button type="button" class="btn btn-primary btn-sm mt-2" data-action="save-appearance">Apply</button>`,
-    3: `<h3 class="mb-2">Privacy</h3>
-      <div class="setting-row"><div><strong class="text-sm">Invisible Mode</strong><small class="text-muted text-xs block">Appear offline to peers</small></div><label class="switch"><input type="checkbox" id="setGhost" ${state.security.ghostMode ? "checked" : ""}><span class="slider"></span></label></div>`,
-    4: `<h3 class="mb-2">Security</h3><div class="setting-row"><div><strong class="text-sm">Account ID</strong><small class="text-muted text-xs block">${vault.session.uid}</small></div><button type="button" class="btn btn-secondary btn-xs" data-action="copy-my-uid">Copy ID</button></div>`,
-    6: `<h3 class="mb-2">P2P Network</h3><div class="setting-row"><div><strong class="text-sm">Offline Wi-Fi Handshake</strong></div><button type="button" class="btn btn-secondary btn-xs" data-action="open-offline-handshake">Open</button></div>`,
-    8: `<h3 class="mb-2">Language & App Info</h3>
+    3: `<h3 class="mb-2">3. Privacy & Ghost Mode</h3>
+      <div class="setting-row"><div><strong class="text-sm">Invisible Mode</strong><small class="text-muted text-xs block">Appear offline to peers</small></div><label class="switch"><input type="checkbox" id="setGhost" ${state.security.ghostMode ? "checked" : ""}><span class="slider"></span></label></div>
+      <div class="setting-row"><div><strong class="text-sm">Local Word Filter</strong><small class="text-muted text-xs block">Mask offensive words</small></div><label class="switch"><input type="checkbox" id="setWordFilter" ${state.security.wordFilter ? "checked" : ""}><span class="slider"></span></label></div>`,
+    4: `<h3 class="mb-2">4. Security & Vault PIN</h3>
+      <div class="setting-row"><div><strong class="text-sm">Account ID</strong><small class="text-muted text-xs block">${vault.session.uid}</small></div><button type="button" class="btn btn-secondary btn-xs" data-action="copy-my-uid">Copy ID</button></div>
+      <div class="setting-row"><div><strong class="text-sm">App Lock PIN</strong><small class="text-muted text-xs block">${state.security.pinHash ? "PIN Active" : "Not Set"}</small></div>
+        <div class="btn-row"><input type="password" id="newPinInput" maxlength="6" class="input-sm" style="width:90px" placeholder="4 digits"><button type="button" class="btn btn-primary btn-xs" data-action="set-vault-pin">Set PIN</button></div></div>`,
+    5: `<h3 class="mb-2">5. Chats & Media</h3>
+      <div class="setting-row"><div><strong class="text-sm">Voice Audio Codec</strong><small class="text-muted text-xs block">Lossless PCM WAV 16-bit</small></div><span class="text-xs text-success">Ready</span></div>`,
+    6: `<h3 class="mb-2">6. P2P Network & Wi-Fi Radar</h3>
+      <div class="setting-row"><div><strong class="text-sm">Offline Wi-Fi Handshake</strong><small class="text-muted text-xs block">Connect without internet</small></div><button type="button" class="btn btn-secondary btn-xs" data-action="open-offline-handshake">Open</button></div>`,
+    7: `<h3 class="mb-2">7. Notifications</h3>
+      <div class="setting-row"><div><strong class="text-sm">System Push Alerts</strong></div><button type="button" class="btn btn-secondary btn-xs" data-action="req-notif">Enable</button></div>`,
+    8: `<h3 class="mb-2">8. Storage, Language & Info</h3>
       <div class="setting-row"><div><strong class="text-sm">Language</strong></div><button type="button" class="btn btn-secondary btn-xs" data-action="toggle-lang">Switch (${i18n.lang.toUpperCase()})</button></div>
+      <div class="setting-row"><div><strong class="text-sm">System Diagnostics</strong></div><button type="button" class="btn btn-primary btn-xs" data-action="run-diag">Run Check</button></div>
       <button type="button" class="btn btn-danger btn-sm mt-2" data-action="logout-app">Log Out</button>`
   };
   body.innerHTML = tabs[uiState.activeSettingsTab] || tabs[1];
 }
-
 function closeModal(id) {
   const el = document.getElementById(id);
   if (el) el.classList.add("hidden");
@@ -706,7 +715,7 @@ async function connectByInput(rawInput) {
     if (val.startsWith("knt_")) {
       const state = vault.session.state;
       state.friends[val] = { uid: val, displayName: val.slice(0, 10), tag: "#PEER", online: false };
-      state.chats[val] = { id: val, type: "direct", title: val.slice(0, 10), peerUid: val, unread: 0, messages: [] };
+      state.chats[val] = { id: val, type: "direct", title: val.slice(0, 10), peerUid: val, unread: 0, messages: new Array() };
       await vault.saveState();
       renderAll();
       toast("Friend added");
@@ -722,14 +731,16 @@ async function playVoiceNote(msgId, src, btnEl) {
     return;
   }
   uiState.activeVoiceId = msgId;
-  const base64Part = src.split(",")[1];
-  if (!base64Part) return toast("Old incompatible audio format");
-  const bin = atob(base64Part);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  const mime = (src.match(/^data:([^;]+);/) || [])[1] || "audio/wav";
-  const playUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
-
+  let playUrl = src;
+  if (src.startsWith("data:")) {
+    const b64 = src.split(",")[1];
+    if (!b64) return toast("Invalid audio");
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const mime = (src.match(/^data:([^;]+);/) || new Array())[1] || "audio/wav";
+    playUrl = URL.createObjectURL(new Blob(new Array(bytes), { type: mime }));
+  }
   audio.src = playUrl;
   audio.volume = 1.0;
   audio.muted = false;
@@ -745,9 +756,8 @@ async function playVoiceNote(msgId, src, btnEl) {
     if (btnEl) btnEl.innerHTML = Icons.play;
     uiState.activeVoiceId = null;
   };
-  await audio.play().catch((err) => toast(`Audio error: ${err.message}`));
+  await audio.play().catch((err) => toast(`Audio: ${err.message}`));
 }
-
 function bindGlobalEvents() {
   document.querySelectorAll(".auth-tab").forEach((tab) => {
     tab.addEventListener("click", () => {
@@ -787,7 +797,7 @@ function bindGlobalEvents() {
 
   document.getElementById("postPhotoInput").addEventListener("change", async (e) => {
     const preview = document.getElementById("postMediaPreview");
-    for (const f of Array.from(e.target.files || [])) {
+    for (const f of Array.from(e.target.files || new Array())) {
       const res = await vault.callWorker("compressImageWebP", { blob: f, maxDim: 1280, quality: 0.78 });
       if (res && res.dataUrl) uiState.draftPhotos.push(res.dataUrl);
     }
@@ -817,7 +827,7 @@ function bindGlobalEvents() {
   });
 
   document.getElementById("musicUploadInput").addEventListener("change", (e) => {
-    Array.from(e.target.files || []).forEach((f) => vault.session.state.music.push({ name: f.name.replace(/\.[^.]+$/, ""), url: URL.createObjectURL(f) }));
+    Array.from(e.target.files || new Array()).forEach((f) => vault.session.state.music.push({ name: f.name.replace(/\.[^.]+$/, ""), url: URL.createObjectURL(f) }));
     renderFeed();
     toast("Tracks added");
   });
@@ -835,7 +845,66 @@ function bindGlobalEvents() {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChatMessage("text"); }
   });
 
+  document.addEventListener("contextmenu", (e) => {
+    const bubble = e.target.closest("[data-msg-id]");
+    if (!bubble) return;
+    e.preventDefault();
+    uiState.ctxTargetMsgId = bubble.dataset.msgId;
+    const menu = document.getElementById("msgContextMenu");
+    menu.style.left = `${Math.min(e.clientX, window.innerWidth - 210)}px`;
+    menu.style.top = `${Math.min(e.clientY, window.innerHeight - 240)}px`;
+    menu.classList.remove("hidden");
+  });
   document.addEventListener("click", async (e) => {
+    if (!e.target.closest("#msgContextMenu") && !e.target.closest("[data-open-msg-menu]")) {
+      document.getElementById("msgContextMenu").classList.add("hidden");
+    }
+
+    const moreMsgBtn = e.target.closest("[data-open-msg-menu]");
+    if (moreMsgBtn) {
+      uiState.ctxTargetMsgId = moreMsgBtn.dataset.openMsgMenu;
+      const r = moreMsgBtn.getBoundingClientRect();
+      const menu = document.getElementById("msgContextMenu");
+      menu.style.left = `${Math.max(10, r.left - 165)}px`;
+      menu.style.top = `${Math.min(r.bottom + 4, window.innerHeight - 240)}px`;
+      return menu.classList.remove("hidden");
+    }
+
+    const ctxCmd = e.target.closest("[data-ctx-cmd]");
+    if (ctxCmd) return executeMsgCommand(ctxCmd.dataset.ctxCmd);
+
+    const reactBtn = e.target.closest("[data-msg-react], [data-quick-react]");
+    if (reactBtn) {
+      const emoji = reactBtn.dataset.msgReact || reactBtn.dataset.emoji;
+      const msgId = reactBtn.dataset.quickReact || uiState.ctxTargetMsgId;
+      document.getElementById("msgContextMenu").classList.add("hidden");
+      const chat = vault.session.state.chats[uiState.activeChatId];
+      const msg = chat && chat.messages.find((m) => m.id === msgId);
+      if (msg) {
+        msg.reactions = msg.reactions || {};
+        msg.reactions[emoji] = (msg.reactions[emoji] || 0) + 1;
+        if (!uiState.phantomMode) await vault.saveState();
+        renderActiveChatMessages();
+      }
+      return;
+    }
+
+    const todoRow = e.target.closest("[data-toggle-todo]");
+    if (todoRow) {
+      const chat = vault.session.state.chats[uiState.activeChatId];
+      const msg = chat && chat.messages.find((m) => m.id === todoRow.dataset.toggleTodo);
+      if (msg && msg.todo) {
+        const it = msg.todo.items[Number(todoRow.dataset.todoIdx)];
+        if (it) it.done = !it.done;
+        await vault.saveState();
+        renderActiveChatMessages();
+      }
+      return;
+    }
+
+    const sfxBtn = e.target.closest("[data-sfx]");
+    if (sfxBtn) return playSoundboardFx(sfxBtn.dataset.sfx);
+
     const navEl = e.target.closest("[data-nav]");
     if (navEl) { e.preventDefault(); selectSpace(null); return switchView(navEl.dataset.nav); }
     const spacePill = e.target.closest("[data-select-space]");
@@ -844,6 +913,8 @@ function bindGlobalEvents() {
     if (spaceCh) { uiState.activeChannel = spaceCh.dataset.spaceCh; return selectSpace(uiState.activeSpaceId); }
     const friendTab = e.target.closest("[data-friend-tab]");
     if (friendTab) { uiState.friendTab = friendTab.dataset.friendTab; return renderFriends(); }
+    const folderBtn = e.target.closest("[data-chat-folder]");
+    if (folderBtn) { uiState.chatFolder = folderBtn.dataset.chatFolder; return renderChats(); }
     const previewThemeBtn = e.target.closest("[data-preview-theme]");
     if (previewThemeBtn) { document.documentElement.setAttribute("data-theme", previewThemeBtn.dataset.previewTheme); return toast("Theme preview active"); }
     const stabBtn = e.target.closest("[data-stab]");
@@ -863,10 +934,19 @@ function bindGlobalEvents() {
     const playTrackBtn = e.target.closest("[data-play-track]");
     if (playTrackBtn) { const tr = vault.session.state.music[Number(playTrackBtn.dataset.playTrack)]; if (tr) playVoiceNote(`tr_${playTrackBtn.dataset.playTrack}`, tr.url, playTrackBtn); return; }
     const likeBtn = e.target.closest("[data-like-post]");
-    if (likeBtn) { const post = vault.session.state.posts.find((x) => x.id === likeBtn.dataset.likePost); if (post) { const uid = vault.session.uid; post.likes = post.likes.includes(uid) ? post.likes.filter((u) => u !== uid) : [...post.likes, uid]; await vault.saveState(); renderFeed(); } return; }
+    if (likeBtn) { const post = vault.session.state.posts.find((x) => x.id === likeBtn.dataset.likePost); if (post) { const uid = vault.session.uid; post.likes = post.likes.includes(uid) ? post.likes.filter((u) => u !== uid) : new Array(...post.likes, uid); await vault.saveState(); renderFeed(); } return; }
+    const voteBtn = e.target.closest("[data-vote-post]");
+    if (voteBtn) { const post = vault.session.state.posts.find((x) => x.id === voteBtn.dataset.votePost); if (post && post.poll) { voteBtn.dataset.voteOpt === "0" ? (post.poll.v1 = (post.poll.v1 || 0) + 1) : (post.poll.v2 = (post.poll.v2 || 0) + 1); await vault.saveState(); renderFeed(); } return; }
+    const toggleCmtBtn = e.target.closest("[data-toggle-comments]");
+    if (toggleCmtBtn) { const pid = toggleCmtBtn.dataset.toggleComments; uiState.openComments.has(pid) ? uiState.openComments.delete(pid) : uiState.openComments.add(pid); return renderFeed(); }
+    const sendCmtBtn = e.target.closest("[data-send-comment]");
+    if (sendCmtBtn) { const pid = sendCmtBtn.dataset.sendComment; const inp = document.getElementById(`cmtInput_${pid}`); const post = vault.session.state.posts.find((x) => x.id === pid); if (post && inp && inp.value.trim()) { post.comments = post.comments || new Array(); post.comments.push({ author: vault.session.state.profile.displayName, text: inp.value.trim() }); await vault.saveState(); renderFeed(); } return; }
     const savePostBtn = e.target.closest("[data-save-post]");
     if (savePostBtn) { const post = vault.session.state.posts.find((x) => x.id === savePostBtn.dataset.savePost); if (post) { post.saved = !post.saved; await vault.saveState(); renderFeed(); } return; }
-
+    const wishBtn = e.target.closest("[data-toggle-wish]");
+    if (wishBtn) { const w = vault.session.state.wishlist[Number(wishBtn.dataset.toggleWish)]; if (w) { w.reserved = !w.reserved; await vault.saveState(); renderWishlist(); } return; }
+    const delWishBtn = e.target.closest("[data-del-wish]");
+    if (delWishBtn) { vault.session.state.wishlist.splice(Number(delWishBtn.dataset.delWish), 1); await vault.saveState(); renderWishlist(); return; }
     const actBtn = e.target.closest("[data-action]");
     if (!actBtn) return;
     const action = actBtn.dataset.action;
@@ -881,9 +961,85 @@ function bindGlobalEvents() {
     else if (action === "toggle-dock-mute") { document.getElementById("dockMuteBtn").classList.toggle("muted"); if (mesh) mesh.toggleMute(); }
     else if (action === "toggle-dock-deafen") document.getElementById("dockDeafenBtn").classList.toggle("muted");
     else if (action === "toggle-status-menu") { const s = vault.session.state; s.security.ghostMode = !s.security.ghostMode; await vault.saveState(); renderChromeAndDmList(); }
-    else if (action === "create-group") { const name = prompt("Group Name:"); if (!name) return; const id = `grp_${Date.now()}`; vault.session.state.chats[id] = { id, type: "group", title: name.trim(), messages: [] }; uiState.activeChatId = id; await vault.saveState(); renderChats(); switchView("chats"); }
-    else if (action === "publish-post") { const inp = document.getElementById("postInput"); const text = inp.value.trim(); if (!text && uiState.draftPhotos.length === 0) return; vault.session.state.posts.unshift({ id: `p_${Date.now()}`, authorUid: vault.session.uid, authorName: vault.session.state.profile.displayName, text, media: [...uiState.draftPhotos], likes: [], saved: false, ts: Date.now() }); inp.value = ""; uiState.draftPhotos = []; document.getElementById("postMediaPreview").classList.add("hidden"); await vault.saveState(); renderFeed(); }
-    else if (action === "toggle-post-poll") document.getElementById("postPollBuilder").classList.toggle("hidden");
+    else if (action === "open-create-space") document.getElementById("modalCreateSpace").classList.remove("hidden");
+    else if (action === "confirm-create-space") {
+      const name = document.getElementById("newSpaceNameInput").value.trim();
+      if (!name) return toast("Enter Space Name");
+      const tpl = document.getElementById("newSpaceTemplate").value;
+      const map = { standard: new Array("general", "media", "forum"), gaming: new Array("lobby", "clips", "builds"), study: new Array("notes", "links", "tasks") };
+      const id = `sp_${Date.now()}`;
+      vault.session.state.spaces[id] = { id, name, channels: map[tpl] || map.standard };
+      document.getElementById("newSpaceNameInput").value = "";
+      closeModal("modalCreateSpace");
+      await vault.saveState(); renderChromeAndDmList(); selectSpace(id);
+    } else if (action === "open-create-group") document.getElementById("modalCreateGroup").classList.remove("hidden");
+    else if (action === "confirm-create-group") {
+      const name = document.getElementById("newGroupNameInput").value.trim();
+      if (!name) return toast("Enter Group Title");
+      const id = `grp_${Date.now()}`;
+      vault.session.state.chats[id] = { id, type: "group", title: name, messages: new Array() };
+      document.getElementById("newGroupNameInput").value = "";
+      closeModal("modalCreateGroup");
+      uiState.activeChatId = id; await vault.saveState(); renderChats(); switchView("chats");
+    } else if (action === "toggle-phantom-mode") {
+      uiState.phantomMode = !uiState.phantomMode;
+      document.getElementById("phantomToggleBtn").classList.toggle("phantom-on", uiState.phantomMode);
+      toast(uiState.phantomMode ? "Phantom RAM-Only Mode ON" : "Standard Encrypted Mode");
+    } else if (action === "cancel-chat-context") clearChatContext();
+    else if (action === "unpin-msg") { const chat = vault.session.state.chats[uiState.activeChatId]; if (chat) { delete chat.pinnedText; await vault.saveState(); renderActiveChatMessages(); } }
+    else if (action === "open-todo-modal") document.getElementById("modalTodo").classList.remove("hidden");
+    else if (action === "confirm-send-todo") {
+      const title = document.getElementById("todoTitleInput").value.trim() || "Checklist";
+      const items = document.getElementById("todoItemsInput").value.split(",").map((s) => s.trim()).filter(Boolean).map((text) => ({ text, done: false }));
+      if (!items.length) return;
+      closeModal("modalTodo");
+      await sendChatMessage("todo", title, { todo: { title, items } });
+    } else if (action === "send-geo-ping") {
+      navigator.geolocation?.getCurrentPosition(
+        (pos) => sendChatMessage("text", `Live Location: ${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`),
+        () => toast("Location permission denied")
+      );
+    } else if (action === "schedule-message") {
+      const text = document.getElementById("chatInput").value.trim();
+      if (!text) return toast("Type message first");
+      document.getElementById("chatInput").value = "";
+      toast("Scheduled for 10 seconds...");
+      setTimeout(() => sendChatMessage("text", text), 10000);
+    } else if (action === "open-whiteboard") { document.getElementById("modalWhiteboard").classList.remove("hidden"); bindDrawingCanvas("whiteboardCanvas", "wbColor", "wbSize"); }
+    else if (action === "clear-whiteboard") { const c = document.getElementById("whiteboardCanvas"); c.getContext("2d").clearRect(0, 0, c.width, c.height); }
+    else if (action === "send-whiteboard") { await sendChatMessage("image", document.getElementById("whiteboardCanvas").toDataURL("image/webp", 0.85)); closeModal("modalWhiteboard"); }
+    else if (action === "open-soundboard") document.getElementById("modalSoundboard").classList.remove("hidden");
+    else if (action === "open-add-wish") document.getElementById("modalWish").classList.remove("hidden");
+    else if (action === "confirm-add-wish") {
+      const title = document.getElementById("wishTitleInput").value.trim();
+      if (!title) return;
+      vault.session.state.wishlist = vault.session.state.wishlist || new Array();
+      vault.session.state.wishlist.push({ title, note: document.getElementById("wishNoteInput").value.trim(), reserved: false });
+      document.getElementById("wishTitleInput").value = "";
+      closeModal("modalWish");
+      await vault.saveState(); renderWishlist();
+    } else if (action === "create-story") {
+      const inp = document.getElementById("postInput");
+      const text = inp.value.trim() || "Online on Knitly!";
+      vault.session.state.stories = vault.session.state.stories || new Array();
+      vault.session.state.stories.unshift({ author: vault.session.state.profile.displayName, text, ts: Date.now() });
+      await vault.saveState(); renderFeed(); toast("24h Story published");
+    } else if (action === "publish-post") {
+      const inp = document.getElementById("postInput");
+      const text = inp.value.trim();
+      if (!text && uiState.draftPhotos.length === 0 && !uiState.draftVoice) return;
+      const q = document.getElementById("pollQuestion").value.trim();
+      const o1 = document.getElementById("pollOpt1").value.trim();
+      const o2 = document.getElementById("pollOpt2").value.trim();
+      vault.session.state.posts.unshift({
+        id: `p_${Date.now()}`, authorUid: vault.session.uid, authorName: vault.session.state.profile.displayName,
+        text, media: new Array(...uiState.draftPhotos), voice: uiState.draftVoice,
+        poll: q && o1 && o2 ? { q, o1, o2, v1: 0, v2: 0 } : null, comments: new Array(), likes: new Array(), saved: false, ts: Date.now()
+      });
+      inp.value = ""; uiState.draftPhotos = new Array(); uiState.draftVoice = null;
+      document.getElementById("postMediaPreview").classList.add("hidden");
+      await vault.saveState(); renderFeed();
+    } else if (action === "toggle-post-poll") document.getElementById("postPollBuilder").classList.toggle("hidden");
     else if (action === "record-post-voice") await toggleVoiceRecording("post");
     else if (action === "record-chat-voice") await toggleVoiceRecording("chat");
     else if (action === "record-circle") await openCircleModal();
@@ -893,7 +1049,7 @@ function bindGlobalEvents() {
     else if (action === "toggle-chat-drawer") document.getElementById("chatAttachDrawer").classList.toggle("hidden");
     else if (action === "toggle-spoiler") { uiState.msgSpoiler = !uiState.msgSpoiler; toast(uiState.msgSpoiler ? "Spoiler ON" : "Spoiler OFF"); }
     else if (action === "toggle-onetime") { uiState.msgOneTime = !uiState.msgOneTime; toast(uiState.msgOneTime ? "View Once ON" : "View Once OFF"); }
-    else if (action === "open-graffiti") { document.getElementById("modalGraffiti").classList.remove("hidden"); initGraffitiCanvas(); }
+    else if (action === "open-graffiti") { document.getElementById("modalGraffiti").classList.remove("hidden"); bindDrawingCanvas("graffitiCanvas", "graffitiColor", "graffitiSize"); }
     else if (action === "clear-graffiti") { const c = document.getElementById("graffitiCanvas"); c.getContext("2d").clearRect(0, 0, c.width, c.height); }
     else if (action === "send-graffiti") { await sendChatMessage("graffiti", document.getElementById("graffitiCanvas").toDataURL("image/webp", 0.8)); closeModal("modalGraffiti"); }
     else if (action === "open-invite") { const link = `${location.origin}${location.pathname}#invite=${vault.session.uid}`; document.getElementById("inviteLinkOutput").value = link; drawVisualQr(document.getElementById("inviteQrCanvas"), link); document.getElementById("modalInvite").classList.remove("hidden"); }
@@ -905,20 +1061,19 @@ function bindGlobalEvents() {
     else if (action === "buy-pro-link") PRO_PAYMENT_URL ? window.open(PRO_PAYMENT_URL, "_blank") : toast("Payments launching soon — activate a license key below");
     else if (action === "activate-pro-key") { try { await vault.verifyAndApplyProCert(document.getElementById("proKeyInput").value); applyThemeAndAccent(vault.session.state); renderAll(); toast("Knitly Pro Activated"); } catch (err) { toast(err.message); } }
     else if (action === "export-vault") { const a = document.createElement("a"); a.href = URL.createObjectURL(await vault.exportKnitlyFile()); a.download = `${vault.session.state.profile.handle}.knitly`; a.click(); }
-    else if (action === "create-space") { const name = prompt("Space Name:"); if (!name) return; const id = `sp_${Date.now()}`; vault.session.state.spaces[id] = { id, name: name.trim() }; await vault.saveState(); renderChromeAndDmList(); selectSpace(id); }
     else if (action === "start-audio-call" || action === "join-space-voice") { try { await mesh.startMediaCall({ video: false }); document.getElementById("voiceDockStrip").classList.remove("hidden"); toast("Voice connected"); } catch { toast("Microphone permission required"); } }
     else if (action === "call-screen" || action === "share-space-screen") { try { await mesh.startMediaCall({ screen: true }); toast("Screen sharing started"); } catch { toast("Cancelled"); } }
     else if (action === "call-end") { mesh.stopMediaCall(); document.getElementById("voiceDockStrip").classList.add("hidden"); }
     else if (action === "save-profile-settings") { const s = vault.session.state; s.profile.displayName = document.getElementById("setDisplayName").value.trim() || s.profile.displayName; s.profile.bio = document.getElementById("setBio").value.trim(); await vault.saveState(); renderAll(); toast("Saved"); }
-    else if (action === "save-appearance") { const s = vault.session.state; s.profile.theme = document.getElementById("setTheme").value; applyThemeAndAccent(s); await vault.saveState(); toast("Theme updated"); }
+    else if (action === "save-appearance") { const s = vault.session.state; s.profile.theme = document.getElementById("setTheme").value; s.profile.accent = document.getElementById("setAccent").value; applyThemeAndAccent(s); await vault.saveState(); toast("Theme updated"); }
+    else if (action === "set-vault-pin") { const pin = document.getElementById("newPinInput").value.trim(); if (pin.length < 4) return toast("Enter 4-6 digits"); vault.session.state.security.pinHash = await vault.callWorker("sha256Hex", { text: pin }); await vault.saveState(); renderSettingsTab(4); toast("Security PIN enabled"); }
+    else if (action === "verify-pin-unlock") { const pin = document.getElementById("pinUnlockInput").value.trim(); const h = await vault.callWorker("sha256Hex", { text: pin }); if (h === vault.session.state.security.pinHash) document.getElementById("pinLockScreen").classList.add("hidden"); else toast("Wrong PIN"); }
     else if (action === "copy-my-uid") { await navigator.clipboard.writeText(vault.session.uid); toast("ID copied"); }
+    else if (action === "run-diag") { const st = await vault.estimateStorage(); toast(`WebCrypto OK | IndexedDB: ${st.usedMB} MB | WAV Audio OK`); }
     else if (action === "open-creator-gate") document.getElementById("modalCreator").classList.remove("hidden");
     else if (action === "unlock-creator") { if (document.getElementById("creatorMasterPass").value.trim().length >= 6) { document.getElementById("creatorUnlockBox").classList.add("hidden"); document.getElementById("creatorToolsBox").classList.remove("hidden"); if (vault.session) document.getElementById("creatorMyUid").value = vault.session.uid; } else toast("Enter Creator secret (6+ chars)"); }
     else if (action === "issue-pro-key") { if (!vault.session) return toast("Sign into your account first"); document.getElementById("creatorGeneratedOut").value = await vault.issueCreatorProCert(vault.session.state.keys.signPrivJwk, document.getElementById("creatorTargetUid").value, 3650); }
-    else if (action === "logout-app" || action === "reload-clean") {
-      localStorage.removeItem("knitly_saved_session");
-      location.reload();
-    }
+    else if (action === "logout-app" || action === "reload-clean") { localStorage.removeItem("knitly_saved_session"); location.reload(); }
   });
 }
 

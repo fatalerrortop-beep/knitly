@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#1e1f22">
+  <meta name="theme-color" content="#18191c">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Knitly">
@@ -31,6 +31,16 @@
     </div>
   </div>
 
+  <!-- PIN LOCK OVERLAY (LEVEL 3 SECURITY) -->
+  <div id="pinLockScreen" class="fullscreen-alert hidden" role="dialog" aria-modal="true">
+    <div class="alert-card text-center">
+      <h3 class="mb-1">Vault Locked</h3>
+      <p class="text-muted text-xs mb-3">Enter your 4-digit security PIN to unlock Knitly</p>
+      <input type="password" id="pinUnlockInput" maxlength="6" class="text-center mb-2" placeholder="••••">
+      <button type="button" class="btn btn-primary w-full" data-action="verify-pin-unlock">Unlock</button>
+    </div>
+  </div>
+
   <!-- AUTH SCREEN -->
   <main id="authScreen" class="auth-screen">
     <div class="auth-topbar">
@@ -39,12 +49,12 @@
     </div>
     <div class="auth-container">
       <div class="brand-hero">
-        <svg viewBox="0 0 36 36" width="38" height="38" fill="none">
-          <rect width="36" height="36" rx="9" fill="var(--accent)"/>
+        <svg viewBox="0 0 36 36" width="40" height="40" fill="none">
+          <rect width="36" height="36" rx="10" fill="var(--accent)"/>
           <path d="M10 12.5c5 0 5 11 10 11s5-11 10-11M6 23.5c5 0 5-11 10-11s5 11 10 11" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/>
         </svg>
         <h1 class="brand-title">Knitly</h1>
-        <p class="brand-subtitle" data-i18n="auth_subtitle">Direct Peer-to-Peer social space. Stored only on your device.</p>
+        <p class="brand-subtitle" data-i18n="auth_subtitle">Direct Peer-to-Peer social network & encrypted messenger.</p>
       </div>
       <div class="card">
         <div class="auth-tabs" role="tablist">
@@ -91,13 +101,13 @@
     </div>
   </main>
 
-  <!-- DISCORD + TELEGRAM DESKTOP SHELL -->
+  <!-- FLAGSHIP WORKSTATION -->
   <div id="appShell" class="discord-shell hidden">
     <!-- LEFT SERVER RAIL (72px) -->
     <aside class="server-rail" aria-label="Spaces">
       <div class="rail-item-wrap">
         <span class="rail-pill active" id="homeRailPill"></span>
-        <button type="button" class="server-icon-btn active" data-action="select-home-hub" id="homeHubBtn" title="Direct Messages & Friends">
+        <button type="button" class="server-icon-btn active" data-action="select-home-hub" id="homeHubBtn" title="Home & Direct Messages">
           <svg viewBox="0 0 32 32" width="26" height="26" fill="none">
             <path d="M8 10c4.5 0 4.5 12 9 12s4.5-12 9-12M4 22c4.5 0 4.5-12 9-12s4.5 12 9 12" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
           </svg>
@@ -105,70 +115,85 @@
       </div>
       <div class="rail-divider"></div>
       <div id="spacesRailList" class="rail-scroll"></div>
-      <button type="button" class="server-icon-btn add-server-btn" data-action="create-space" title="Add a Space">
+      <button type="button" class="server-icon-btn add-server-btn" data-action="open-create-space" title="Create a Space">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
       </button>
     </aside>
 
-    <!-- UNIFIED SIDEBAR (240px: 4 TABS + DIRECT MESSAGES + USER DOCK) -->
+    <!-- UNIFIED SIDEBAR (245px) -->
     <aside class="unified-sidebar" id="unifiedSidebar">
       <div class="sidebar-top-search">
         <button type="button" class="find-convo-btn" data-action="open-search">
-          <span data-i18n="search_all_placeholder">Find or start a conversation</span>
+          <span data-i18n="search_all_placeholder">Quick jump... (Ctrl+K)</span>
         </button>
       </div>
 
-      <!-- Home Sidebar View -->
+      <!-- Home Sidebar -->
       <div id="homeSidebarContent" class="sidebar-scroll">
         <div class="primary-nav-group">
           <button type="button" class="u-nav-btn active" data-nav="people">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
             <span data-i18n="nav_people">Friends</span>
           </button>
           <button type="button" class="u-nav-btn" data-nav="feed">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="13" x2="13" y2="13"/></svg>
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="13" x2="13" y2="13"/></svg>
             <span data-i18n="nav_feed">Feed</span>
           </button>
-          <button type="button" class="u-nav-btn" data-nav="pro">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-            <span>Knitly Pro</span>
-          </button>
           <button type="button" class="u-nav-btn" data-nav="profile">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M5 20c0-3.87 3.13-7 7-7s7 3.13 7 7"/></svg>
-            <span data-i18n="nav_my_page">My Page</span>
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M5 20c0-3.87 3.13-7 7-7s7 3.13 7 7"/></svg>
+            <span data-i18n="nav_my_page">My Page & Wishlist</span>
+          </button>
+          <button type="button" class="u-nav-btn" data-nav="music">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            <span data-i18n="nav_music">Music & Equalizer</span>
+          </button>
+          <button type="button" class="u-nav-btn" data-nav="pro">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <span>Knitly Pro</span>
           </button>
         </div>
 
         <div class="dm-section-header">
           <span data-i18n="dm_header">DIRECT MESSAGES</span>
-          <button type="button" class="dm-add-btn" data-action="create-group" title="Create Group DM">+</button>
+          <button type="button" class="dm-add-btn" data-action="open-create-group" title="New Group / Channel">+</button>
+        </div>
+
+        <div class="dm-folder-pills mb-2">
+          <button type="button" class="dm-fpill active" data-chat-folder="all">All</button>
+          <button type="button" class="dm-fpill" data-chat-folder="direct">Direct</button>
+          <button type="button" class="dm-fpill" data-chat-folder="groups">Groups</button>
         </div>
 
         <div id="chatList" class="dm-list"></div>
       </div>
 
-      <!-- Space Channels View (when a Space is selected) -->
+      <!-- Space Channels View -->
       <div id="spaceSidebarContent" class="sidebar-scroll hidden"></div>
 
       <!-- Active Voice Strip -->
       <div id="voiceDockStrip" class="voice-connected-bar hidden">
-        <div class="row-between">
+        <div class="row-between mb-1">
           <div>
             <strong class="text-xs text-success block">Voice Connected</strong>
             <small class="text-muted text-xs" id="voiceRoomLabel">P2P WebRTC</small>
           </div>
           <div class="btn-row">
+            <button type="button" class="icon-btn-sm" data-action="open-soundboard" title="Soundboard">FX</button>
             <button type="button" class="icon-btn-sm" data-action="call-screen" title="Share Screen">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
             </button>
             <button type="button" class="icon-btn-sm danger" data-action="call-end" title="Disconnect">✕</button>
           </div>
         </div>
+        <div class="row-gap-sm text-xs text-muted">
+          <span>Vol</span>
+          <input type="range" id="voiceGainSlider" min="0" max="200" value="100" style="height:4px">
+        </div>
       </div>
 
-      <!-- Bottom Discord User Dock (54px) -->
+      <!-- Bottom Discord User Dock -->
       <div class="discord-user-dock">
-        <div class="dock-profile-area" data-action="toggle-status-menu">
+        <div class="dock-profile-area" data-action="toggle-status-menu" title="Toggle Online / Invisible">
           <div class="avatar-status-wrap">
             <div class="avatar-xs" id="dockAvatar">U</div>
             <span class="status-badge-dot online" id="dockStatusDot"></span>
@@ -185,7 +210,7 @@
           <button type="button" class="dock-icon-btn" data-action="toggle-dock-deafen" id="dockDeafenBtn" title="Deafen">
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
           </button>
-          <button type="button" class="dock-icon-btn" data-nav="settings" title="User Settings">
+          <button type="button" class="dock-icon-btn" data-nav="settings" title="Settings">
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
         </div>
@@ -198,11 +223,10 @@
           <button type="button" class="icon-btn-sm mobile-only" data-action="toggle-mobile-drawer" title="Menu">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
           </button>
-          <span class="topbar-prefix" id="topbarPrefix">#</span>
+          <span class="topbar-prefix" id="topbarPrefix">@</span>
           <h2 class="topbar-title" id="stageTitle" data-i18n="nav_people">Friends</h2>
         </div>
 
-        <!-- Discord Friends Top Filter Tabs (shown when Friends view is active) -->
         <div id="friendsTopTabs" class="friends-header-tabs">
           <button type="button" class="f-pill active" data-friend-tab="online" data-i18n="ftab_online">Online</button>
           <button type="button" class="f-pill" data-friend-tab="all" data-i18n="ftab_all">All</button>
@@ -211,7 +235,13 @@
         </div>
 
         <div class="row-gap-sm">
-          <button type="button" class="hdr-tool-btn" data-action="start-audio-call" title="Start Voice Call">
+          <button type="button" class="hdr-tool-btn" data-action="toggle-phantom-mode" id="phantomToggleBtn" title="Phantom RAM-only Chat">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/></svg>
+          </button>
+          <button type="button" class="hdr-tool-btn" data-action="open-whiteboard" title="Shared Whiteboard">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          </button>
+          <button type="button" class="hdr-tool-btn" data-action="start-audio-call" id="headerCallBtn" title="Start Voice Call">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
           </button>
           <button type="button" class="hdr-tool-btn" data-action="open-invite" title="Invite & QR">
@@ -220,29 +250,44 @@
         </div>
       </header>
 
-      <!-- VIEW 1: FRIENDS (DISCORD DEFAULT HOME VIEW) -->
+      <!-- VIEW 1: FRIENDS -->
       <section id="view-people" class="stage-view scroll-pad active">
         <div id="addFriendPanel" class="add-friend-box hidden">
           <strong class="block mb-1" data-i18n="ftab_add">ADD FRIEND</strong>
-          <p class="text-muted text-xs mb-2" data-i18n="people_add_sub">You can add friends with their Knitly Account ID (knt_...) or an offline Wi-Fi handshake code.</p>
+          <p class="text-muted text-xs mb-2" data-i18n="people_add_sub">Add friends by Account ID (knt_...) or offline Wi-Fi handshake code.</p>
           <div class="add-friend-input-row">
             <input type="text" id="friendSearchInput" placeholder="Enter Account ID (knt_...) or invite code...">
-            <button type="button" class="btn btn-primary btn-sm" data-action="connect-peer-input" data-i18n="btn_connect">Send Request</button>
+            <button type="button" class="btn btn-primary btn-sm" data-action="connect-peer-input" data-i18n="btn_connect">Connect</button>
           </div>
           <div class="btn-row mt-2">
             <button type="button" class="btn btn-secondary btn-xs" data-action="open-offline-handshake" data-i18n="btn_handshake">Offline Wi-Fi Code</button>
-            <button type="button" class="btn btn-secondary btn-xs" data-action="open-invite" data-i18n="btn_my_qr">My QR & Invite Link</button>
+            <button type="button" class="btn btn-secondary btn-xs" data-action="open-invite" data-i18n="btn_my_qr">My QR & Link</button>
           </div>
         </div>
-
         <div class="friends-list-header text-xs text-muted mb-2" id="friendsCountLabel">ONLINE — 0</div>
         <div id="friendsList" class="discord-friends-stack"></div>
       </section>
 
-      <!-- VIEW 2: TELEGRAM-STYLE DIRECT / SPACE CHAT -->
+      <!-- VIEW 2: FULL-FEATURED TELEGRAM + DISCORD MESSENGER -->
       <section id="view-chats" class="stage-view hidden">
+        <div id="pinnedMsgStrip" class="pinned-strip hidden">
+          <span class="pin-bar-line"></span>
+          <span id="pinnedMsgText" class="text-xs flex-1">Pinned message</span>
+          <button type="button" class="icon-btn-sm" data-action="unpin-msg" title="Unpin">✕</button>
+        </div>
+
         <div id="chatMessages" class="tg-messages-area"></div>
 
+        <!-- Reply / Edit Banner -->
+        <div id="chatContextStrip" class="context-strip hidden">
+          <div class="text-xs">
+            <strong id="contextStripLabel" class="text-accent">Replying to:</strong>
+            <span id="contextStripBody" class="text-muted">...</span>
+          </div>
+          <button type="button" class="icon-btn-sm" data-action="cancel-chat-context">✕</button>
+        </div>
+
+        <!-- Extended Attachment & Tools Drawer -->
         <div id="chatAttachDrawer" class="attach-bar hidden">
           <label class="attach-chip">
             <span data-i18n="att_photo">Photo</span>
@@ -253,16 +298,19 @@
             <input type="file" id="chatFileInput" hidden>
           </label>
           <button type="button" class="attach-chip" data-action="open-graffiti" data-i18n="att_graffiti">Graffiti</button>
+          <button type="button" class="attach-chip" data-action="open-todo-modal">Shared To-Do</button>
+          <button type="button" class="attach-chip" data-action="send-geo-ping">Share Location</button>
           <button type="button" class="attach-chip" data-action="toggle-spoiler" data-i18n="att_spoiler">Spoiler</button>
           <button type="button" class="attach-chip" data-action="toggle-onetime" data-i18n="att_onetime">View Once</button>
+          <button type="button" class="attach-chip" data-action="schedule-message">Schedule (10s)</button>
         </div>
 
         <div class="discord-input-wrap">
           <div class="discord-input-pill">
-            <button type="button" class="pill-icon-btn" data-action="toggle-chat-drawer" title="Attach">
+            <button type="button" class="pill-icon-btn" data-action="toggle-chat-drawer" title="Attach & Tools">
               <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
             </button>
-            <textarea id="chatInput" rows="1" maxlength="4000" data-i18n-placeholder="chat_placeholder" placeholder="Message..."></textarea>
+            <textarea id="chatInput" rows="1" maxlength="4000" data-i18n-placeholder="chat_placeholder" placeholder="Message... (Try @calc 5*12, @poll Q|A|B, @qr text, @random 100)"></textarea>
             <button type="button" class="pill-icon-btn" data-action="record-chat-voice" id="chatVoiceBtn" title="Record Voice Message">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
             </button>
@@ -276,11 +324,19 @@
         </div>
       </section>
 
-      <!-- VIEW 3: SOCIAL FEED -->
+      <!-- VIEW 3: SOCIAL FEED & 24H STORIES -->
       <section id="view-feed" class="stage-view scroll-pad hidden">
         <div class="centered-feed">
+          <div class="card stories-strip-card mb-3">
+            <button type="button" class="story-slot" data-action="create-story">
+              <div class="story-ring">+</div>
+              <span data-i18n="story_add">Story</span>
+            </button>
+            <div id="storiesList" class="stories-row"></div>
+          </div>
+
           <div class="card mb-3">
-            <textarea id="postInput" rows="2" maxlength="4000" data-i18n-placeholder="post_placeholder" placeholder="Share an update, photo, or #topic..."></textarea>
+            <textarea id="postInput" rows="2" maxlength="4000" data-i18n-placeholder="post_placeholder" placeholder="Share an update, photo, article or #topic..."></textarea>
             <div id="postMediaPreview" class="media-preview-grid hidden"></div>
             <div id="postPollBuilder" class="poll-box hidden">
               <input type="text" id="pollQuestion" class="input-sm mb-1" placeholder="Ask a question...">
@@ -301,6 +357,11 @@
                 <button type="button" class="icon-btn-sm" data-action="toggle-post-poll" title="Poll">
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
                 </button>
+                <select id="postVisibility" class="select-compact">
+                  <option value="friends" data-i18n="vis_friends">All Friends</option>
+                  <option value="close" data-i18n="vis_close">Close Circle</option>
+                  <option value="self" data-i18n="vis_self">Only Me</option>
+                </select>
               </div>
               <button type="button" class="btn btn-primary btn-sm" data-action="publish-post" data-i18n="post_publish">Publish</button>
             </div>
@@ -308,8 +369,7 @@
           <div id="feedList" class="feed-stack"></div>
         </div>
       </section>
-
-      <!-- VIEW 4: MY PAGE (PROFILE & AUDIO VAULT) -->
+      <!-- VIEW 4: MY PAGE & SECRET GIFT WISHLIST -->
       <section id="view-profile" class="stage-view scroll-pad hidden">
         <div class="centered-feed">
           <div class="card p-0 overflow-hidden mb-3">
@@ -346,20 +406,46 @@
 
           <div class="card mb-3">
             <div class="row-between mb-2">
-              <strong class="text-sm" data-i18n="nav_music">Audio & Music Vault</strong>
-              <label class="btn btn-secondary btn-xs">
-                <span data-i18n="music_add">Add Audio</span>
-                <input type="file" id="musicUploadInput" accept="audio/*" multiple hidden>
-              </label>
+              <strong class="text-sm">Gift Wishlist (Secret Reservation)</strong>
+              <button type="button" class="btn btn-primary btn-xs" data-action="open-add-wish">+ Add Wish</button>
             </div>
-            <div id="musicList" class="feed-stack"></div>
+            <div id="wishlistGrid" class="feed-stack"></div>
           </div>
 
           <div id="profileWallList" class="feed-stack"></div>
         </div>
       </section>
+      <!-- VIEW 5: MUSIC & 5-BAND EQUALIZER -->
+      <section id="view-music" class="stage-view scroll-pad hidden">
+        <div class="centered-feed">
+          <div class="card mb-3">
+            <div class="row-between mb-2">
+              <strong class="text-sm">5-Band Audio Equalizer</strong>
+              <button type="button" class="btn btn-secondary btn-xs" data-action="reset-eq">Reset Flat</button>
+            </div>
+            <div class="eq-grid" id="eqBandsBox">
+              <label class="eq-col"><input type="range" class="eq-slider" data-eq-band="60" min="-12" max="12" value="0"><span>60Hz</span></label>
+              <label class="eq-col"><input type="range" class="eq-slider" data-eq-band="230" min="-12" max="12" value="0"><span>230Hz</span></label>
+              <label class="eq-col"><input type="range" class="eq-slider" data-eq-band="910" min="-12" max="12" value="0"><span>910Hz</span></label>
+              <label class="eq-col"><input type="range" class="eq-slider" data-eq-band="3600" min="-12" max="12" value="0"><span>3.6k</span></label>
+              <label class="eq-col"><input type="range" class="eq-slider" data-eq-band="14000" min="-12" max="12" value="0"><span>14k</span></label>
+            </div>
+          </div>
 
-      <!-- VIEW 5: KNITLY PRO -->
+          <div class="card">
+            <div class="row-between mb-3">
+              <h3 data-i18n="nav_music">Audio Library</h3>
+              <label class="btn btn-primary btn-sm">
+                <span data-i18n="music_add">Add Audio Files</span>
+                <input type="file" id="musicUploadInput" accept="audio/*" multiple hidden>
+              </label>
+            </div>
+            <div id="musicList" class="feed-stack"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 6: KNITLY PRO -->
       <section id="view-pro" class="stage-view scroll-pad hidden">
         <div class="centered-feed">
           <div class="card">
@@ -380,7 +466,7 @@
         </div>
       </section>
 
-      <!-- VIEW 6: USER SETTINGS -->
+      <!-- VIEW 7: 8-SECTION SETTINGS -->
       <section id="view-settings" class="stage-view scroll-pad hidden">
         <div class="centered-feed">
           <div class="settings-two-col">
@@ -389,8 +475,10 @@
               <button type="button" class="snav-item active" data-stab="1" data-i18n="stab_profile">Profile</button>
               <button type="button" class="snav-item" data-stab="2" data-i18n="stab_appearance">Appearance</button>
               <button type="button" class="snav-item" data-stab="3" data-i18n="stab_privacy">Privacy</button>
-              <button type="button" class="snav-item" data-stab="4" data-i18n="stab_security">Security</button>
+              <button type="button" class="snav-item" data-stab="4" data-i18n="stab_security">Security & PIN</button>
+              <button type="button" class="snav-item" data-stab="5" data-i18n="stab_chats">Chats & Media</button>
               <button type="button" class="snav-item" data-stab="6" data-i18n="stab_network">P2P Network</button>
+              <button type="button" class="snav-item" data-stab="7" data-i18n="stab_notif">Notifications</button>
               <button type="button" class="snav-item" data-stab="8" data-i18n="stab_storage">Storage & Info</button>
             </div>
           </div>
@@ -398,11 +486,125 @@
       </section>
     </main>
 
-    <!-- RIGHT PANEL: ACTIVE NOW (DISCORD-STYLE) -->
+    <!-- RIGHT PANEL: ACTIVE NOW -->
     <aside class="active-now-panel" id="rightInspector">
       <h3 class="active-now-title" data-i18n="active_now">Active Now</h3>
       <div id="activeNowList" class="active-now-stack"></div>
     </aside>
+  </div>
+
+  <!-- MESSAGE CONTEXT MENU (DELETE, EDIT, REPLY, PIN, REACT, FORWARD) -->
+  <div id="msgContextMenu" class="ctx-menu hidden" role="menu">
+    <div class="ctx-reactions-row">
+      <button type="button" class="ctx-react-btn" data-msg-react="❤️">❤️</button>
+      <button type="button" class="ctx-react-btn" data-msg-react="👍">👍</button>
+      <button type="button" class="ctx-react-btn" data-msg-react="🔥">🔥</button>
+      <button type="button" class="ctx-react-btn" data-msg-react="😂">😂</button>
+      <button type="button" class="ctx-react-btn" data-msg-react="😮">😮</button>
+    </div>
+    <button type="button" class="ctx-item" data-ctx-cmd="reply">Reply</button>
+    <button type="button" class="ctx-item" data-ctx-cmd="edit" id="ctxEditBtn">Edit Message</button>
+    <button type="button" class="ctx-item" data-ctx-cmd="pin">Pin to Top</button>
+    <button type="button" class="ctx-item" data-ctx-cmd="forward">Forward to Saved</button>
+    <button type="button" class="ctx-item" data-ctx-cmd="copy">Copy Text</button>
+    <button type="button" class="ctx-item danger-text" data-ctx-cmd="delete">Delete Message</button>
+  </div>
+
+  <!-- MODAL: CREATE SPACE (CUSTOM DISCORD MODAL — NO SYSTEM PROMPT) -->
+  <div id="modalCreateSpace" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <strong>Create a Space</strong>
+        <button type="button" class="icon-btn-sm" data-close-modal="modalCreateSpace">✕</button>
+      </div>
+      <p class="text-muted text-xs mb-3">Your Space is a private P2P community with text channels, voice rooms, Soundboard and shared Whiteboard.</p>
+      <div class="form-group">
+        <label for="newSpaceNameInput">SPACE NAME</label>
+        <input type="text" id="newSpaceNameInput" maxlength="36" placeholder="e.g. Gaming Squad, Study Club...">
+      </div>
+      <div class="form-group">
+        <label for="newSpaceTemplate">CHANNEL TEMPLATE</label>
+        <select id="newSpaceTemplate">
+          <option value="standard">Standard (#general, #media, #forum + Voice)</option>
+          <option value="gaming">Gaming (#lobby, #clips, #builds + Squad Voice)</option>
+          <option value="study">Study & Work (#notes, #links, #tasks + Stage)</option>
+        </select>
+      </div>
+      <button type="button" class="btn btn-primary w-full mt-2" data-action="confirm-create-space">Create Space</button>
+    </div>
+  </div>
+
+  <!-- MODAL: CREATE GROUP DM -->
+  <div id="modalCreateGroup" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <strong>New Group Chat</strong>
+        <button type="button" class="icon-btn-sm" data-close-modal="modalCreateGroup">✕</button>
+      </div>
+      <div class="form-group">
+        <label for="newGroupNameInput">GROUP TITLE</label>
+        <input type="text" id="newGroupNameInput" maxlength="36" placeholder="Weekend Trip, Team Chat...">
+      </div>
+      <button type="button" class="btn btn-primary w-full" data-action="confirm-create-group">Create Group</button>
+    </div>
+  </div>
+
+  <!-- MODAL: SHARED WHITEBOARD -->
+  <div id="modalWhiteboard" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet" style="max-width:520px">
+      <div class="modal-header">
+        <strong>Shared Whiteboard</strong>
+        <button type="button" class="icon-btn-sm" data-close-modal="modalWhiteboard">✕</button>
+      </div>
+      <canvas id="whiteboardCanvas" width="480" height="300" class="graffiti-board"></canvas>
+      <div class="btn-row mt-2">
+        <input type="color" id="wbColor" value="#5865f2" style="width:42px;height:34px;padding:2px">
+        <input type="range" id="wbSize" min="2" max="18" value="4">
+        <button type="button" class="btn btn-secondary btn-sm" data-action="clear-whiteboard">Clear</button>
+        <button type="button" class="btn btn-primary btn-sm" data-action="send-whiteboard">Share to Chat</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: VOICE SOUNDBOARD -->
+  <div id="modalSoundboard" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <strong>Voice Soundboard</strong>
+        <button type="button" class="icon-btn-sm" data-close-modal="modalSoundboard">✕</button>
+      </div>
+      <div class="soundboard-grid">
+        <button type="button" class="btn btn-secondary btn-sm" data-sfx="airhorn">Airhorn</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-sfx="chime">Success Chime</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-sfx="drum">Rimshot</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-sfx="alert">Alert Ping</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: SHARED TO-DO & GIFT WISHLIST -->
+  <div id="modalTodo" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <strong id="todoModalTitle">Shared Checklist</strong>
+        <button type="button" class="icon-btn-sm" data-close-modal="modalTodo">✕</button>
+      </div>
+      <input type="text" id="todoTitleInput" class="mb-2" placeholder="List title (e.g. Trip items)...">
+      <input type="text" id="todoItemsInput" class="mb-2" placeholder="Comma-separated items: Tickets, Snacks, Camera">
+      <button type="button" class="btn btn-primary w-full" data-action="confirm-send-todo">Send to Chat</button>
+    </div>
+  </div>
+
+  <div id="modalWish" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <strong>Add Gift Wish</strong>
+        <button type="button" class="icon-btn-sm" data-close-modal="modalWish">✕</button>
+      </div>
+      <input type="text" id="wishTitleInput" class="mb-2" placeholder="What would you like?">
+      <input type="text" id="wishNoteInput" class="mb-2" placeholder="Link, color or size note...">
+      <button type="button" class="btn btn-primary w-full" data-action="confirm-add-wish">Add to Profile</button>
+    </div>
   </div>
 
   <!-- MODAL: QUICK CONVERSATION SEARCH (CTRL+K) -->
