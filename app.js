@@ -447,6 +447,255 @@ function renderActiveChatMessages() {
 
   box.scrollTop = box.scrollHeight;
 }
+
+async function sendChatMessage(kind = "text", customBody = null, extra = {}) {
+  const state = vault.session.state;
+  const chat = state.chats[uiState.activeChatId];
+  if (!chat) return;
+
+  const input = document.getElementById("chatInput");
+  const rawText = customBody !== null ? customBody : input.value.trim();
+  if (!rawText) return;
+  if (kind === "text") input.value = "";
+
+  if (uiState.editingMsgId && kind === "text") {
+    const target = chat.messages.find((m) => m.id === uiState.editingMsgId);
+    if (target) {
+      target.body = rawText;
+      target.edited = true;
+      if (!uiState.phantomMode) await vault.saveState().catch(() => {});
+      if (chat.type === "direct" && chat.peerUid && mesh) {
+        mesh.sendToPeer(chat.peerUid, { type: "CHAT_MSG", op: "edit", roomId: chat.id, msgId: target.id, newBody: rawText });
+      }
+    }
+    clearChatContext();
+    return renderActiveChatMessages();
+  }
+
+  const payload = {
+    id: `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    senderUid: vault.session.uid,
+    senderName: state.profile.displayName,
+    kind,
+    body: rawText,
+    replyTo: uiState.replyToMsg,
+    spoiler: uiState.msgSpoiler,
+    oneTime: uiState.msgOneTime,
+    ts: Date.now(),
+    ...extra
+  };
+
+  let msg;
+  if (uiState.phantomMode) {
+    chat.messages.push(payload);
+    msg = payload;
+  } else {
+    msg = await vault.appendSignedMessage(chat.id, payload);
+  }
+
+  clearChatContext();
+  uiState.msgSpoiler = false;
+  uiState.msgOneTime = false;
+  renderChats();
+  renderActiveChatMessages();
+
+  if (chat.type === "direct" && chat.peerUid && mesh) {
+    mesh.sendToPeer(chat.peerUid, { type: "CHAT_MSG", roomId: chat.id, senderName: state.profile.displayName, msg });
+  }
+
+  if (kind === "text") await runLocalChatBots(chat, rawText);
+}
+
+async function runLocalChatBots(chat, rawText) {
+  if (rawText.startsWith("@calc ")) {
+    const expr = rawText.slice(6).replace(/[^0-9+\-*/().\s]/g, "");
+    try {
+      const ans = Function(`"use strict"; return (${expr})`)();
+      await vault.appendSignedMessage(chat.id, { senderUid: "bot_calc", senderName: "@calc", kind: "text", body: `${expr} = ${ans}` });
+      renderActiveChatMessages();
+    } catch { /* ignore */ }
+  } else if (rawText.startsWith("@random ")) {
+    const max = Math.max(2, parseInt(rawText.slice(8), 10) || 100);
+    const val = Math.floor(Math.random() * max) + 1;
+    await vault.appendSignedMessage(chat.id, { senderUid: "bot_rng", senderName: "@random", kind: "text", body: `Random (1..${max}): ${val}` });
+    renderActiveChatMessages();
+  } else if (rawText.startsWith("@qr ")) {
+    const c = document.createElement("canvas");
+    c.width = 180;
+    c.height = 180;
+    drawVisualQr(c, rawText.slice(4));
+    await vault.appendSignedMessage(chat.id, { senderUid: "bot_qr", senderName: "@qr", kind: "image", body: c.toDataURL("image/png") });
+    renderActiveChatMessages();
+  } else if (rawText.startsWith("@poll ")) {
+    const parts = rawText.slice(6).split("|").map((s) => s.trim()).filter(Boolean);
+    if (parts.length >= 3) {
+      await vault.appendSignedMessage(chat.id, {
+        senderUid: "bot_poll", senderName: "@poll", kind: "todo", body: parts[0],
+        todo: { title: parts[0], items: parts.slice(1).map((t) => ({ text: t, done: false })) }
+      });
+      renderActiveChatMessages();
+    }
+  }
+}
+
+function clearChatContext() {
+  uiState.replyToMsg = null;
+  uiState.editingMsgId = null;
+  const strip = document.getElementById("chatContextStrip");
+  if (strip) strip.classList.add("hidden");
+}
+
+async function executeMsgCommand(cmd) {
+  const state = vault.session && vault.session.state;
+  const chat = state && state.chats[uiState.activeChatId];
+  const msgId = uiState.ctxTargetMsgId;
+  document.getElementById("msgContextMenu").classList.add("hidden");
+  if (!chat || !msgId) return toast("Сообщение не выбрано");
+
+  const idx = chat.messages.findIndex((m) => m.id === msgId);
+  if (idx === -1) return;
+  const msg = chat.messages[idx];
+
+  if (cmd === "delete") {
+    chat.messages.splice(idx, 1);
+    uiState.ctxTargetMsgId = null;
+    if (!uiState.phantomMode) await vault.saveState().catch(() => {});
+    if (chat.type === "direct" && chat.peerUid && mesh) {
+      mesh.sendToPeer(chat.peerUid, { type: "CHAT_MSG", op: "delete", roomId: chat.id, msgId });
+    }
+    renderChats();
+    renderActiveChatMessages();
+    toast("Удалено");
+  } else if (cmd === "edit") {
+    if (msg.kind !== "text") return toast("Редактировать можно только текст");
+    uiState.editingMsgId = msg.id;
+    const inp = document.getElementById("chatInput");
+    inp.value = msg.body;
+    inp.focus();
+    document.getElementById("chatContextStrip").classList.remove("hidden");
+    document.getElementById("contextStripLabel").textContent = "Редактирование:";
+    document.getElementById("contextStripBody").textContent = msg.body;
+  } else if (cmd === "reply") {
+    uiState.replyToMsg = { sender: msg.senderName, text: msg.kind === "text" ? msg.body : `[${msg.kind}]` };
+    document.getElementById("chatContextStrip").classList.remove("hidden");
+    document.getElementById("contextStripLabel").textContent = `Ответ для ${msg.senderName}:`;
+    document.getElementById("contextStripBody").textContent = uiState.replyToMsg.text;
+    document.getElementById("chatInput").focus();
+  } else if (cmd === "pin") {
+    chat.pinnedText = msg.kind === "text" ? msg.body : `[${msg.kind}]`;
+    await vault.saveState().catch(() => {});
+    renderActiveChatMessages();
+    toast("Закреплено");
+  } else if (cmd === "forward") {
+    await vault.appendSignedMessage("saved_notes", {
+      senderUid: vault.session.uid, senderName: state.profile.displayName, kind: msg.kind, body: msg.body
+    });
+    toast("Переслано в Избранное");
+  } else if (cmd === "copy" && msg.kind === "text") {
+    await navigator.clipboard.writeText(msg.body);
+    toast("Скопировано");
+  }
+}
+
+function encodeWavBlob(samplesFloat32, sampleRate) {
+  const buffer = new ArrayBuffer(44 + samplesFloat32.length * 2);
+  const view = new DataView(buffer);
+  const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + samplesFloat32.length * 2, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, "data");
+  view.setUint32(40, samplesFloat32.length * 2, true);
+  for (let i = 0; i < samplesFloat32.length; i++) {
+    const s = Math.max(-1, Math.min(1, samplesFloat32[i]));
+    view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+  }
+  return new Blob(new Array(buffer), { type: "audio/wav" });
+}
+
+async function toggleVoiceRecording(target = "chat") {
+  const btn = document.getElementById("chatVoiceBtn");
+  if (uiState.wavRecStop) {
+    uiState.wavRecStop();
+    uiState.wavRecStop = null;
+    if (btn) btn.classList.remove("recording");
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    await audioCtx.resume();
+    const src = audioCtx.createMediaStreamSource(stream);
+    const proc = audioCtx.createScriptProcessor(4096, 1, 1);
+    const pcmChunks = new Array();
+    const waveSamples = new Array();
+    const startedAt = Date.now();
+
+    proc.onaudioprocess = (e) => {
+      const ch = e.inputBuffer.getChannelData(0);
+      pcmChunks.push(new Float32Array(ch));
+      let peak = 0;
+      for (let i = 0; i < ch.length; i += 32) peak = Math.max(peak, Math.abs(ch[i]));
+      waveSamples.push(Math.min(100, Math.max(15, Math.round(peak * 220))));
+    };
+
+    src.connect(proc);
+    proc.connect(audioCtx.destination);
+    if (btn) btn.classList.add("recording");
+    toast("Recording voice... Click mic again to send");
+
+    uiState.wavRecStop = () => {
+      proc.disconnect();
+      src.disconnect();
+      stream.getTracks().forEach((t) => t.stop());
+      const totalLen = pcmChunks.reduce((acc, a) => acc + a.length, 0);
+      const merged = new Float32Array(totalLen);
+      let offset = 0;
+      for (const c of pcmChunks) { merged.set(c, offset); offset += c.length; }
+      const wavBlob = encodeWavBlob(merged, audioCtx.sampleRate);
+      const durSec = (Date.now() - startedAt) / 1000;
+      const wave = Array.from({ length: 28 }, (_, i) => waveSamples[Math.floor((i / 28) * waveSamples.length)] || 25);
+      audioCtx.close().catch(() => {});
+
+      const reader = new FileReader();
+      reader.onloadend = async () => {
+        if (target === "post") { uiState.draftVoice = reader.result; toast("Audio attached"); }
+        else await sendChatMessage("voice", reader.result, { dur: formatSec(durSec), wave });
+      };
+      reader.readAsDataURL(wavBlob);
+    };
+  } catch { toast("Microphone access denied"); }
+}
+
+function playSoundboardFx(fxName) {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  let f1 = 523;
+  let f2 = 659;
+  if (fxName === "airhorn") { f1 = 220; f2 = 185; }
+  else if (fxName === "drum") { f1 = 150; f2 = 110; }
+  else if (fxName === "alert") { f1 = 880; f2 = 1174; }
+  const seq = new Array(f1, f2);
+  osc.type = fxName === "airhorn" ? "sawtooth" : "sine";
+  osc.frequency.setValueAtTime(seq[0], ctx.currentTime);
+  if (seq[1]) osc.frequency.setValueAtTime(seq[1], ctx.currentTime + 0.12);
+  gain.gain.setValueAtTime(0.25, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+  osc.start();
+  osc.stop(ctx.currentTime + 0.45);
+}
+
 function bindDrawingCanvas(canvasId, colorId, sizeId) {
   const canvas = document.getElementById(canvasId);
   if (!canvas || canvas.dataset.ready) return;
@@ -862,10 +1111,11 @@ function bindGlobalEvents() {
 
     const moreMsgBtn = e.target.closest("[data-open-msg-menu]");
     if (moreMsgBtn) {
+      e.stopPropagation();
       uiState.ctxTargetMsgId = moreMsgBtn.dataset.openMsgMenu;
       const r = moreMsgBtn.getBoundingClientRect();
       const menu = document.getElementById("msgContextMenu");
-      menu.style.left = `${Math.max(10, r.left - 165)}px`;
+      menu.style.left = `${Math.max(10, Math.min(r.left - 165, window.innerWidth - 205))}px`;
       menu.style.top = `${Math.min(r.bottom + 4, window.innerHeight - 240)}px`;
       return menu.classList.remove("hidden");
     }

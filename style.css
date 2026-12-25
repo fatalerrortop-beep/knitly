@@ -531,3 +531,40 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 
 .comments-drawer { margin-top: 0.55rem; padding-top: 0.55rem; border-top: 1px solid var(--border); }
 .comment-item { padding: 0.35rem 0.55rem; background: var(--bg-main); border-radius: 5px; margin-bottom: 0.3rem; font-size: 0.83rem; }
+
+/* FIX: УЛЬТРАШИРОКИЕ ЭКРАНЫ, ЧИТАЕМОСТЬ ЛЕВОЙ ПАНЕЛИ И УДОБНОЕ УДАЛЕНИЕ */
+@media (min-width: 1180px) {
+  .discord-shell { grid-template-columns: 72px 260px 1fr 290px; }
+}
+
+.tg-messages-area {
+  max-width: 920px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.discord-input-wrap {
+  max-width: 920px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.tg-bubble {
+  padding-right: 28px;
+}
+
+.msg-more-btn {
+  display: inline-flex;
+  opacity: 0.45;
+  background: transparent;
+}
+
+.tg-bubble:hover .msg-more-btn {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.dock-profile-area {
+  flex: 1;
+  overflow: hidden;
+}

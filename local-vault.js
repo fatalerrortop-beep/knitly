@@ -1,4 +1,4 @@
-const DB_NAME = "KnitlySecureStorage_v1";
+const DB_NAME = "knitly-shell-v3";
 const DB_VER = 1;
 const STORE_MAIN = "MainVault";
 const STORE_BACKUP = "BackupVault";
