@@ -1,0 +1,30 @@
+{
+  "name": "Knitly — Direct P2P Social Network",
+  "short_name": "Knitly",
+  "description": "Serverless Peer-to-Peer social network and encrypted messenger.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0d0f12",
+  "theme_color": "#0d0f12",
+  "categories": ["social", "communication"],
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='128' fill='%236366f1'/%3E%3Cpath d='M140 176c72 0 72 160 144 160s72-160 144-160M80 336c72 0 72-160 144-160s72 160 144 160' stroke='%23fff' stroke-width='40' stroke-linecap='round' fill='none'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "New Post",
+      "url": "./index.html#new-post"
+    },
+    {
+      "name": "Invite Friend",
+      "url": "./index.html#invite"
+    }
+  ]
+}

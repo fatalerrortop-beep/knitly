@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="graphite">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1e1f22">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Knitly">
+  <title>Knitly</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235865f2'/%3E%3Cpath d='M9 11c4.5 0 4.5 10 9 10s4.5-10 9-10M5 21c4.5 0 4.5-10 9-10s4.5 10 9 10' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div id="langBanner" class="lang-banner hidden" role="region">
+    <span id="langBannerText">Switch interface language to Russian?</span>
+    <div class="btn-row">
+      <button type="button" class="btn btn-primary btn-xs" data-action="accept-suggested-lang" id="langBannerYes">Yes</button>
+      <button type="button" class="btn btn-secondary btn-xs" data-action="dismiss-suggested-lang" id="langBannerNo">No</button>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <div id="tamperScreen" class="fullscreen-alert hidden" role="alertdialog" aria-modal="true">
+    <div class="alert-card">
+      <h2 data-i18n="tamper_title">Client Integrity Modified</h2>
+      <p class="text-muted mt-1 mb-3" data-i18n="tamper_desc">Unauthorized changes were detected in application files. Your session has been locked.</p>
+      <button type="button" class="btn btn-primary w-full" data-action="reload-clean" data-i18n="tamper_btn">Reload Official App</button>
+    </div>
+  </div>
+
+  <!-- AUTH SCREEN -->
+  <main id="authScreen" class="auth-screen">
+    <div class="auth-topbar">
+      <button type="button" class="btn btn-secondary btn-xs" data-action="toggle-lang"><span id="authLangLabel">EN</span></button>
+      <button type="button" class="btn btn-secondary btn-xs" data-action="guest-sandbox" data-i18n="auth_guest_btn">Try Demo Mode</button>
+    </div>
+    <div class="auth-container">
+      <div class="brand-hero">
+        <svg viewBox="0 0 36 36" width="38" height="38" fill="none">
+          <rect width="36" height="36" rx="9" fill="var(--accent)"/>
+          <path d="M10 12.5c5 0 5 11 10 11s5-11 10-11M6 23.5c5 0 5-11 10-11s5 11 10 11" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/>
+        </svg>
+        <h1 class="brand-title">Knitly</h1>
+        <p class="brand-subtitle" data-i18n="auth_subtitle">Direct Peer-to-Peer social space. Stored only on your device.</p>
+      </div>
+      <div class="card">
+        <div class="auth-tabs" role="tablist">
+          <button type="button" class="auth-tab active" data-auth-mode="login" data-i18n="auth_tab_login">Sign In</button>
+          <button type="button" class="auth-tab" data-auth-mode="register" data-i18n="auth_tab_register">Create Account</button>
+          <button type="button" class="auth-tab" data-auth-mode="restore" data-i18n="auth_tab_restore">Restore</button>
+        </div>
+        <form id="authForm" autocomplete="off">
+          <div id="authDisplayNameGroup" class="form-group hidden">
+            <label for="authDisplayName" data-i18n="auth_display_name">Display Name</label>
+            <input type="text" id="authDisplayName" maxlength="32" placeholder="Alex Mercer">
+          </div>
+          <div id="authHandleGroup" class="form-group">
+            <label for="authHandle" data-i18n="auth_handle">Username</label>
+            <div class="input-prefix-wrap">
+              <span>@</span>
+              <input type="text" id="authHandle" minlength="2" maxlength="24" required placeholder="alex_99">
+            </div>
+          </div>
+          <div id="authPasswordGroup" class="form-group">
+            <label for="authPassword" data-i18n="auth_password">Master Password</label>
+            <input type="password" id="authPassword" minlength="6" required placeholder="••••••••">
+          </div>
+          <div id="authRecoveryGroup" class="form-group hidden">
+            <label for="authSeedInput" data-i18n="auth_seed_label">Backup File (.knitly) or Recovery Phrase</label>
+            <textarea id="authSeedInput" rows="2" placeholder="Paste backup content..."></textarea>
+            <label class="file-upload-btn mt-2">
+              <input type="file" id="authBackupFile" accept=".knitly,.mysoc" hidden>
+              <span data-i18n="auth_upload_file">Select .knitly Vault File</span>
+            </label>
+          </div>
+          <label id="authTermsGroup" class="checkbox-row hidden">
+            <input type="checkbox" id="authTermsCheck">
+            <span data-i18n="auth_terms">I accept the Terms of Service & Community Safety Rules</span>
+          </label>
+          <button type="submit" id="authSubmitBtn" class="btn btn-primary w-full mt-3" data-i18n="auth_btn_enter">Enter Knitly</button>
+        </form>
+        <div class="auth-footer-links">
+          <button type="button" class="link-btn" data-action="open-creator-gate" data-i18n="auth_creator_link">Creator Key</button>
+          <span>•</span>
+          <a href="./privacy.html" target="_blank" class="link-btn" data-i18n="auth_privacy_link">Privacy & Terms</a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- DISCORD + TELEGRAM DESKTOP SHELL -->
+  <div id="appShell" class="discord-shell hidden">
+    <!-- LEFT SERVER RAIL (72px) -->
+    <aside class="server-rail" aria-label="Spaces">
+      <div class="rail-item-wrap">
+        <span class="rail-pill active" id="homeRailPill"></span>
+        <button type="button" class="server-icon-btn active" data-action="select-home-hub" id="homeHubBtn" title="Direct Messages & Friends">
+          <svg viewBox="0 0 32 32" width="26" height="26" fill="none">
+            <path d="M8 10c4.5 0 4.5 12 9 12s4.5-12 9-12M4 22c4.5 0 4.5-12 9-12s4.5 12 9 12" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="rail-divider"></div>
+      <div id="spacesRailList" class="rail-scroll"></div>
+      <button type="button" class="server-icon-btn add-server-btn" data-action="create-space" title="Add a Space">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+    </aside>
+
+    <!-- UNIFIED SIDEBAR (240px: 4 TABS + DIRECT MESSAGES + USER DOCK) -->
+    <aside class="unified-sidebar" id="unifiedSidebar">
+      <div class="sidebar-top-search">
+        <button type="button" class="find-convo-btn" data-action="open-search">
+          <span data-i18n="search_all_placeholder">Find or start a conversation</span>
+        </button>
+      </div>
+
+      <!-- Home Sidebar View -->
+      <div id="homeSidebarContent" class="sidebar-scroll">
+        <div class="primary-nav-group">
+          <button type="button" class="u-nav-btn active" data-nav="people">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span data-i18n="nav_people">Friends</span>
+          </button>
+          <button type="button" class="u-nav-btn" data-nav="feed">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="13" x2="13" y2="13"/></svg>
+            <span data-i18n="nav_feed">Feed</span>
+          </button>
+          <button type="button" class="u-nav-btn" data-nav="pro">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <span>Knitly Pro</span>
+          </button>
+          <button type="button" class="u-nav-btn" data-nav="profile">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M5 20c0-3.87 3.13-7 7-7s7 3.13 7 7"/></svg>
+            <span data-i18n="nav_my_page">My Page</span>
+          </button>
+        </div>
+
+        <div class="dm-section-header">
+          <span data-i18n="dm_header">DIRECT MESSAGES</span>
+          <button type="button" class="dm-add-btn" data-action="create-group" title="Create Group DM">+</button>
+        </div>
+
+        <div id="chatList" class="dm-list"></div>
+      </div>
+
+      <!-- Space Channels View (when a Space is selected) -->
+      <div id="spaceSidebarContent" class="sidebar-scroll hidden"></div>
+
+      <!-- Active Voice Strip -->
+      <div id="voiceDockStrip" class="voice-connected-bar hidden">
+        <div class="row-between">
+          <div>
+            <strong class="text-xs text-success block">Voice Connected</strong>
+            <small class="text-muted text-xs" id="voiceRoomLabel">P2P WebRTC</small>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="icon-btn-sm" data-action="call-screen" title="Share Screen">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            </button>
+            <button type="button" class="icon-btn-sm danger" data-action="call-end" title="Disconnect">✕</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Discord User Dock (54px) -->
+      <div class="discord-user-dock">
+        <div class="dock-profile-area" data-action="toggle-status-menu">
+          <div class="avatar-status-wrap">
+            <div class="avatar-xs" id="dockAvatar">U</div>
+            <span class="status-badge-dot online" id="dockStatusDot"></span>
+          </div>
+          <div class="dock-user-text">
+            <strong id="dockDisplayName">User</strong>
+            <small id="dockStatusLabel">Online</small>
+          </div>
+        </div>
+        <div class="dock-action-icons">
+          <button type="button" class="dock-icon-btn" data-action="toggle-dock-mute" id="dockMuteBtn" title="Mute">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+          </button>
+          <button type="button" class="dock-icon-btn" data-action="toggle-dock-deafen" id="dockDeafenBtn" title="Deafen">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+          </button>
+          <button type="button" class="dock-icon-btn" data-nav="settings" title="User Settings">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+    <!-- CENTER WORKSPACE -->
+    <main class="discord-main">
+      <header class="main-topbar">
+        <div class="row-gap-sm">
+          <button type="button" class="icon-btn-sm mobile-only" data-action="toggle-mobile-drawer" title="Menu">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <span class="topbar-prefix" id="topbarPrefix">#</span>
+          <h2 class="topbar-title" id="stageTitle" data-i18n="nav_people">Friends</h2>
+        </div>
+
+        <!-- Discord Friends Top Filter Tabs (shown when Friends view is active) -->
+        <div id="friendsTopTabs" class="friends-header-tabs">
+          <button type="button" class="f-pill active" data-friend-tab="online" data-i18n="ftab_online">Online</button>
+          <button type="button" class="f-pill" data-friend-tab="all" data-i18n="ftab_all">All</button>
+          <button type="button" class="f-pill" data-friend-tab="blocked" data-i18n="ftab_blocked">Blocked</button>
+          <button type="button" class="f-pill add-friend-pill" data-friend-tab="add" data-i18n="ftab_add">Add Friend</button>
+        </div>
+
+        <div class="row-gap-sm">
+          <button type="button" class="hdr-tool-btn" data-action="start-audio-call" title="Start Voice Call">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          </button>
+          <button type="button" class="hdr-tool-btn" data-action="open-invite" title="Invite & QR">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- VIEW 1: FRIENDS (DISCORD DEFAULT HOME VIEW) -->
+      <section id="view-people" class="stage-view scroll-pad active">
+        <div id="addFriendPanel" class="add-friend-box hidden">
+          <strong class="block mb-1" data-i18n="ftab_add">ADD FRIEND</strong>
+          <p class="text-muted text-xs mb-2" data-i18n="people_add_sub">You can add friends with their Knitly Account ID (knt_...) or an offline Wi-Fi handshake code.</p>
+          <div class="add-friend-input-row">
+            <input type="text" id="friendSearchInput" placeholder="Enter Account ID (knt_...) or invite code...">
+            <button type="button" class="btn btn-primary btn-sm" data-action="connect-peer-input" data-i18n="btn_connect">Send Request</button>
+          </div>
+          <div class="btn-row mt-2">
+            <button type="button" class="btn btn-secondary btn-xs" data-action="open-offline-handshake" data-i18n="btn_handshake">Offline Wi-Fi Code</button>
+            <button type="button" class="btn btn-secondary btn-xs" data-action="open-invite" data-i18n="btn_my_qr">My QR & Invite Link</button>
+          </div>
+        </div>
+
+        <div class="friends-list-header text-xs text-muted mb-2" id="friendsCountLabel">ONLINE — 0</div>
+        <div id="friendsList" class="discord-friends-stack"></div>
+      </section>
+
+      <!-- VIEW 2: TELEGRAM-STYLE DIRECT / SPACE CHAT -->
+      <section id="view-chats" class="stage-view hidden">
+        <div id="chatMessages" class="tg-messages-area"></div>
+
+        <div id="chatAttachDrawer" class="attach-bar hidden">
+          <label class="attach-chip">
+            <span data-i18n="att_photo">Photo</span>
+            <input type="file" id="chatPhotoInput" accept="image/*" hidden>
+          </label>
+          <label class="attach-chip">
+            <span data-i18n="att_file">File</span>
+            <input type="file" id="chatFileInput" hidden>
+          </label>
+          <button type="button" class="attach-chip" data-action="open-graffiti" data-i18n="att_graffiti">Graffiti</button>
+          <button type="button" class="attach-chip" data-action="toggle-spoiler" data-i18n="att_spoiler">Spoiler</button>
+          <button type="button" class="attach-chip" data-action="toggle-onetime" data-i18n="att_onetime">View Once</button>
+        </div>
+
+        <div class="discord-input-wrap">
+          <div class="discord-input-pill">
+            <button type="button" class="pill-icon-btn" data-action="toggle-chat-drawer" title="Attach">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+            </button>
+            <textarea id="chatInput" rows="1" maxlength="4000" data-i18n-placeholder="chat_placeholder" placeholder="Message..."></textarea>
+            <button type="button" class="pill-icon-btn" data-action="record-chat-voice" id="chatVoiceBtn" title="Record Voice Message">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+            </button>
+            <button type="button" class="pill-icon-btn" data-action="record-circle" title="Record Video Circle">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+            <button type="button" class="pill-icon-btn send-accent" data-action="send-message" title="Send">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: SOCIAL FEED -->
+      <section id="view-feed" class="stage-view scroll-pad hidden">
+        <div class="centered-feed">
+          <div class="card mb-3">
+            <textarea id="postInput" rows="2" maxlength="4000" data-i18n-placeholder="post_placeholder" placeholder="Share an update, photo, or #topic..."></textarea>
+            <div id="postMediaPreview" class="media-preview-grid hidden"></div>
+            <div id="postPollBuilder" class="poll-box hidden">
+              <input type="text" id="pollQuestion" class="input-sm mb-1" placeholder="Ask a question...">
+              <div class="btn-row">
+                <input type="text" id="pollOpt1" class="input-sm" placeholder="Option 1">
+                <input type="text" id="pollOpt2" class="input-sm" placeholder="Option 2">
+              </div>
+            </div>
+            <div class="composer-bar">
+              <div class="btn-row">
+                <label class="icon-btn-sm" title="Photo">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                  <input type="file" id="postPhotoInput" accept="image/*" multiple hidden>
+                </label>
+                <button type="button" class="icon-btn-sm" data-action="record-post-voice" title="Audio">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+                </button>
+                <button type="button" class="icon-btn-sm" data-action="toggle-post-poll" title="Poll">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                </button>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" data-action="publish-post" data-i18n="post_publish">Publish</button>
+            </div>
+          </div>
+          <div id="feedList" class="feed-stack"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: MY PAGE (PROFILE & AUDIO VAULT) -->
+      <section id="view-profile" class="stage-view scroll-pad hidden">
+        <div class="centered-feed">
+          <div class="card p-0 overflow-hidden mb-3">
+            <div class="profile-banner" id="profileBanner">
+              <label class="banner-edit-btn">
+                <span data-i18n="btn_edit_cover">Edit cover</span>
+                <input type="file" id="bannerUploadInput" accept="image/*" hidden>
+              </label>
+            </div>
+            <div class="profile-head-row">
+              <div class="row-gap-md">
+                <div class="profile-avatar-wrap" id="profileAvatarRing">
+                  <div id="profileAvatarBox" class="avatar-xl">U</div>
+                  <label class="avatar-cam-btn" title="Change photo">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                    <input type="file" id="avatarUploadInput" accept="image/*" hidden>
+                  </label>
+                </div>
+                <div>
+                  <div class="row-gap-sm">
+                    <h2 id="profileDisplayName">User</h2>
+                    <span id="profileProBadge" class="badge-pro hidden">PRO</span>
+                  </div>
+                  <div class="text-sm text-muted" id="profileBioText">Private P2P space</div>
+                  <code class="uid-subtle" id="profileTagText">@user#0000</code>
+                </div>
+              </div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-secondary btn-sm" data-nav="settings" data-i18n="btn_edit_profile">Edit profile</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-action="export-vault" data-i18n="btn_backup">Backup .knitly</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card mb-3">
+            <div class="row-between mb-2">
+              <strong class="text-sm" data-i18n="nav_music">Audio & Music Vault</strong>
+              <label class="btn btn-secondary btn-xs">
+                <span data-i18n="music_add">Add Audio</span>
+                <input type="file" id="musicUploadInput" accept="audio/*" multiple hidden>
+              </label>
+            </div>
+            <div id="musicList" class="feed-stack"></div>
+          </div>
+
+          <div id="profileWallList" class="feed-stack"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: KNITLY PRO -->
+      <section id="view-pro" class="stage-view scroll-pad hidden">
+        <div class="centered-feed">
+          <div class="card">
+            <h3 class="mb-1">Knitly Pro</h3>
+            <p class="text-muted mb-3" data-i18n="pro_desc">Unlock OLED & Neon themes, Double-Bottom hidden profile, unlimited stickers, chat folders, 60-min voice notes & animated avatar rings across all synced devices.</p>
+            <div class="btn-row mb-3">
+              <button type="button" class="btn btn-secondary btn-sm" data-preview-theme="oled">Preview OLED</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-preview-theme="neon">Preview Neon</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-preview-theme="graphite">Standard</button>
+            </div>
+            <button type="button" class="btn btn-primary w-full mb-3" data-action="buy-pro-link" data-i18n="pro_get_btn">Get Knitly Pro</button>
+            <label class="text-xs text-muted block mb-1" data-i18n="pro_key_label">Activate License or Gift Key</label>
+            <div class="btn-row">
+              <input type="text" id="proKeyInput" class="input-sm" placeholder="Paste signed Pro key...">
+              <button type="button" class="btn btn-secondary btn-sm" data-action="activate-pro-key" data-i18n="btn_activate">Activate</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 6: USER SETTINGS -->
+      <section id="view-settings" class="stage-view scroll-pad hidden">
+        <div class="centered-feed">
+          <div class="settings-two-col">
+            <div class="card" id="settingsBody"></div>
+            <div class="card p-2 settings-nav-card">
+              <button type="button" class="snav-item active" data-stab="1" data-i18n="stab_profile">Profile</button>
+              <button type="button" class="snav-item" data-stab="2" data-i18n="stab_appearance">Appearance</button>
+              <button type="button" class="snav-item" data-stab="3" data-i18n="stab_privacy">Privacy</button>
+              <button type="button" class="snav-item" data-stab="4" data-i18n="stab_security">Security</button>
+              <button type="button" class="snav-item" data-stab="6" data-i18n="stab_network">P2P Network</button>
+              <button type="button" class="snav-item" data-stab="8" data-i18n="stab_storage">Storage & Info</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- RIGHT PANEL: ACTIVE NOW (DISCORD-STYLE) -->
+    <aside class="active-now-panel" id="rightInspector">
+      <h3 class="active-now-title" data-i18n="active_now">Active Now</h3>
+      <div id="activeNowList" class="active-now-stack"></div>
+    </aside>
+  </div>
+
+  <!-- MODAL: QUICK CONVERSATION SEARCH (CTRL+K) -->
+  <div id="modalSearch" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <input type="search" id="globalSearchInput" class="input-sm" placeholder="Where would you like to go?">
+        <button type="button" class="icon-btn-sm ml-2" data-close-modal="modalSearch">✕</button>
+      </div>
+      <div id="globalSearchResults" class="feed-stack mt-2"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: INVITE & QR -->
+  <div id="modalInvite" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <strong data-i18n="modal_invite_title">Invite Friend</strong>
+        <button type="button" class="icon-btn-sm" data-close-modal="modalInvite">✕</button>
+      </div>
+      <div class="text-center">
+        <canvas id="inviteQrCanvas" width="176" height="176" class="qr-box"></canvas>
+        <p class="text-muted mt-2 mb-2" data-i18n="modal_invite_desc">Scan QR code nearby or share your direct invite link</p>
+        <input type="text" id="inviteLinkOutput" class="input-sm w-full mb-2" readonly>
+        <button type="button" class="btn btn-primary w-full" data-action="copy-invite" data-i18n="btn_copy">Copy Invite Link</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: OFFLINE WI-FI HANDSHAKE -->
+  <div id="modalOffline" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <strong data-i18n="modal_offline_title">Offline Wi-Fi Direct Connect</strong>
+        <button type="button" class="icon-btn-sm" data-close-modal="modalOffline">✕</button>
+      </div>
+      <small class="text-muted block mb-1" data-i18n="modal_offline_step1">1. Copy your local signal code and pass it to a friend on the same Wi-Fi:</small>
+      <textarea id="offlineLocalOffer" rows="2" readonly></textarea>
+      <button type="button" class="btn btn-secondary btn-sm w-full mt-1 mb-3" data-action="copy-offline-code" data-i18n="btn_copy_code">Copy Local Code</button>
+      <small class="text-muted block mb-1" data-i18n="modal_offline_step2">2. Paste your friend's code below to link directly:</small>
+      <textarea id="offlineRemoteCode" rows="2" placeholder="Paste code..."></textarea>
+      <button type="button" class="btn btn-primary w-full mt-2" data-action="apply-offline-code" data-i18n="btn_link_now">Link Devices Now</button>
+    </div>
+  </div>
+
+  <!-- MODAL: VIDEO CIRCLE RECORDER -->
+  <div id="modalCircle" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet text-center" id="circleSheetBox">
+      <div class="modal-header">
+        <strong data-i18n="modal_circle_title">Video Circle</strong>
+        <button type="button" class="icon-btn-sm" data-close-modal="modalCircle">✕</button>
+      </div>
+      <div class="circle-preview-wrap">
+        <video id="circleVideoPreview" autoplay muted playsinline></video>
+      </div>
+      <div class="btn-row mt-3 justify-center">
+        <button type="button" class="btn btn-secondary btn-sm" data-action="toggle-circle-flash">Screen Light</button>
+        <button type="button" class="btn btn-primary btn-sm" id="circleRecordToggleBtn" data-action="toggle-circle-rec">Start Recording</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: GRAFFITI CANVAS -->
+  <div id="modalGraffiti" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <strong data-i18n="modal_graffiti_title">Graffiti</strong>
+        <button type="button" class="icon-btn-sm" data-close-modal="modalGraffiti">✕</button>
+      </div>
+      <canvas id="graffitiCanvas" width="340" height="240" class="graffiti-board"></canvas>
+      <div class="btn-row mt-2">
+        <input type="color" id="graffitiColor" value="#5865f2" style="width:42px;height:34px;padding:2px">
+        <input type="range" id="graffitiSize" min="2" max="20" value="5">
+        <button type="button" class="btn btn-secondary btn-sm" data-action="clear-graffiti" data-i18n="btn_clear">Clear</button>
+        <button type="button" class="btn btn-primary btn-sm" data-action="send-graffiti" data-i18n="btn_send">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CREATOR STUDIO -->
+  <div id="modalCreator" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <strong>Creator Studio</strong>
+        <button type="button" class="icon-btn-sm" data-close-modal="modalCreator">✕</button>
+      </div>
+      <div id="creatorUnlockBox">
+        <p class="text-muted mb-2">Enter Creator Master Secret to unlock key generation:</p>
+        <input type="password" id="creatorMasterPass" class="w-full mb-2" placeholder="Master Secret...">
+        <button type="button" class="btn btn-primary w-full" data-action="unlock-creator">Unlock Studio</button>
+      </div>
+      <div id="creatorToolsBox" class="hidden">
+        <small class="text-muted block mb-1">Your Account ID:</small>
+        <input type="text" id="creatorMyUid" class="input-sm w-full mb-2" readonly>
+        <label class="text-xs text-muted block mb-1">Issue Pro Key for User ID:</label>
+        <div class="btn-row mb-2">
+          <input type="text" id="creatorTargetUid" class="input-sm" placeholder="knt_...">
+          <button type="button" class="btn btn-primary btn-sm" data-action="issue-pro-key">Generate</button>
+        </div>
+        <textarea id="creatorGeneratedOut" rows="2" readonly placeholder="Signed Pro Certificate..."></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIGHTBOX -->
+  <div id="lightboxModal" class="lightbox hidden" role="dialog" aria-modal="true">
+    <button type="button" class="lightbox-close" data-close-modal="lightboxModal">✕</button>
+    <img id="lightboxImg" src="" alt="Preview">
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
